@@ -18,7 +18,7 @@ grep -q "$REPO_DIR/config/hypr" <<< "$out" || fail "setup via symlink did not re
 grep -q "$T/config" <<< "$out" && fail "setup via symlink resolved paths next to the link"
 echo "PASS: setup-symlinks.sh works through a symlink"
 
-HOME="$T/home" "$T/bin/aether" --version | grep -q '^aether ' || fail "aether via symlink"
+grep -q '^aether ' < <(HOME="$T/home" "$T/bin/aether" --version) || fail "aether via symlink"
 echo "PASS: aether works through a symlink"
 
 for s in "$REPO_DIR"/scripts/*.sh "$REPO_DIR"/scripts/bin/* "$REPO_DIR"/install.sh; do

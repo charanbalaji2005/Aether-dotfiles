@@ -8,6 +8,6 @@
 comp_terminal_validate() {
     v_need terminal kitty kitty
     v_link terminal "$HOME/.config/kitty"
-    [ -s "$HOME/.config/aether-shell/terminal/kitty-theme.conf" ] && v_pass terminal "kitty colour theme generated" \
-        || v_warn terminal "kitty theme not generated yet (run: aether theme apply)"
+    if [ -s "$HOME/.config/aether-shell/terminal/kitty-theme.conf" ]; then v_pass terminal "kitty colour theme generated"
+    else v_warn terminal "kitty theme not generated yet (run: aether theme apply)"; fi
 }

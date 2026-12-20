@@ -12,6 +12,6 @@ comp_dynamic_island_validate() {
     else
         v_warn dynamic-island "Quickshell not installed: the simpler Waybar island is used instead"
     fi
-    command -v playerctl >/dev/null 2>&1 && v_pass dynamic-island "playerctl found (media controls)" \
-        || v_warn dynamic-island "playerctl missing: the island can't show music"
+    if command -v playerctl >/dev/null 2>&1; then v_pass dynamic-island "playerctl found (media controls)"
+    else v_warn dynamic-island "playerctl missing: the island can't show music"; fi
 }

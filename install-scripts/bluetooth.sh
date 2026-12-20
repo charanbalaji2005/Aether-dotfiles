@@ -23,6 +23,6 @@ comp_bluetooth_install() {
 comp_bluetooth_validate() {
     v_need bluetooth bluetoothctl bluez
     v_need bluetooth blueman-manager blueman
-    systemctl is-enabled bluetooth.service >/dev/null 2>&1 && v_pass bluetooth "bluetooth.service enabled" \
-        || v_warn bluetooth "bluetooth.service not enabled (sudo systemctl enable --now bluetooth)"
+    if systemctl is-enabled bluetooth.service >/dev/null 2>&1; then v_pass bluetooth "bluetooth.service enabled"
+    else v_warn bluetooth "bluetooth.service not enabled (sudo systemctl enable --now bluetooth)"; fi
 }

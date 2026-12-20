@@ -3,6 +3,34 @@
 Dates reflect when each phase was built. Known limits of a release are listed in
 [README.md](README.md#status) and [docs/HARDWARE.md](docs/HARDWARE.md).
 
+## Unreleased — 2026-12-20
+
+### Added — installer
+- **Every laptop**: hardware detection (chassis type, vendor/model, battery, backlight,
+  touchpad, touchscreen, fingerprint reader, sensors, Wi-Fi, Bluetooth, hybrid graphics, CPU
+  vendor). Only helpers for hardware that is present are added (fprintd, iio-sensor-proxy,
+  thermald on Intel laptops, switcheroo-control on hybrid GPUs, nvtop…). Still no drivers.
+- **New components**: `laptop` (Recommended on laptops only), `terminals` (Foot, Alacritty,
+  WezTerm, Ghostty, Ptyxis), `cli-tools` (btop, ripgrep, fd, neovim, lazygit, yazi, archives…),
+  `desktop-apps` (Firefox, mpv, image and PDF viewers, calculator, editor, disks).
+- **Required packages per component**: the plan shows each component as installed / will
+  install / NEEDS; the onboarding offers to keep or drop a module whose required packages no
+  repository has; validation fails a component with its missing packages and the dnf command.
+- `--status` and `--repair` (also in the onboarding menu, with "Hardware detected"); the
+  onboarding gains an "Everything" preset and a package-set choice.
+- Missing installer prerequisites (whiptail, git, python3, curl) are offered for install first.
+- One unavailable or broken package no longer fails the whole dnf transaction: it is retried
+  with `--skip-unavailable --skip-broken`.
+- **Zephyr Terminal 2.6.0** (formerly Meridian Shell): new `zephyr` component builds it from
+  its repository at a pinned commit into `~/.local` (asks first; `--auto` agrees). `aether-terminal`
+  knows `zephyr-terminal` and the `zephyr` shell; `meridian` falls back to `zephyr-shell`.
+- **Ghostty is the default terminal**, with its own config (`config/ghostty/config.ghostty`);
+  the zsh prompt shows user and folder (`charanbalaji in ~`).
+- **Wallpapers**: low-resolution images removed; 8 original 4K AetherOS wallpapers
+  (`tools/gen-wallpapers.sh`) and 23 more 4K–8K wallpapers added — 36 in all.
+- `Makefile`: `make all` (everything), `install`, `menu`, `status`, `repair`, `check`,
+  `dry-run`, `configs`, `update`, `doctor`, `test`, …
+
 ## 1.0.0 — 2026-11-14
 
 ### Added — installer

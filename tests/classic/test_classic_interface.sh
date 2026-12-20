@@ -163,7 +163,7 @@ if command -v rofi >/dev/null && command -v xvfb-run >/dev/null; then
         fi
     done
     bash "$REPO_DIR/scripts/bin/aether-colors" source preset ember --no-reload >/dev/null 2>&1
-    if xvfb-run -a rofi -no-config -theme "$REPO_DIR/config/rofi/themes/menu.rasi" -dump-theme 2>&1 | grep -qE "accent: +rgba \( 255, 180, 84"; then
+    if grep -qE "accent: +rgba \( 255, 180, 84" < <(xvfb-run -a rofi -no-config -theme "$REPO_DIR/config/rofi/themes/menu.rasi" -dump-theme 2>&1); then
         pass "rofi picks up the generated palette (ember accent)"
     else
         fail "rofi themes don't use ~/.config/aether-shell/classic/colors/rofi.rasi"
@@ -244,7 +244,7 @@ else
 fi
 bash "$REPO_DIR/scripts/bin/aether-look" apply nosuchlook >/dev/null 2>&1 && fail "aether-look accepted an unknown look" || pass "aether-look rejects unknown looks"
 bash "$REPO_DIR/scripts/bin/aether-look" apply default >/dev/null 2>&1
-bash "$REPO_DIR/scripts/bin/aether-waybar" styles | grep -q '^_' && fail "the shared _base.css is offered as a style" || pass "style list hides shared partials"
+if grep -q '^_' < <(bash "$REPO_DIR/scripts/bin/aether-waybar" styles); then fail "the shared _base.css is offered as a style"; else pass "style list hides shared partials"; fi
 
 # ── lock designs: balanced, only known widgets, never sourced elsewhere, PAM field present ──
 python3 - "$REPO_DIR/config/hypr/hyprlock" <<'PY' || failed=1
@@ -414,7 +414,7 @@ fi
 
 # ── helpers that can run without a session ─────────────────────────────
 n="$(bash "$REPO_DIR/scripts/bin/aether-menu" keys-list | wc -l)"
-if [ "$n" -ge 60 ] && bash "$REPO_DIR/scripts/bin/aether-menu" keys-list | grep -q "SUPER + H .*Keyboard shortcuts"; then
+if [ "$n" -ge 60 ] && grep -q "SUPER + H .*Keyboard shortcuts" < <(bash "$REPO_DIR/scripts/bin/aether-menu" keys-list); then
     pass "keybinding reference lists $n bindings with descriptions"
 else
     fail "keybinding reference is short or lacks descriptions ($n rows)"
@@ -423,7 +423,7 @@ calc() { PATH="/usr/bin:/bin" bash -c '. "$1"; calc_eval "$2"' _ "$TEST_HOME/cal
 sed -n '/^calc_eval() {/,/^}/p' "$REPO_DIR/scripts/bin/aether-menu" | sed 's/if have qalc; then/if false; then/' > "$TEST_HOME/calc.sh"
 # shellcheck disable=SC2016 # written literally into the sourced file
 echo 'have() { command -v "$1" >/dev/null 2>&1; }' >> "$TEST_HOME/calc.sh"
-if [ "$(calc '2^10 + sqrt(16)')" = 1028 ] && [ "$(calc '7/2')" = 3.5 ] && calc '__import__("os").system("true")' | grep -q '^error'; then
+if [ "$(calc '2^10 + sqrt(16)')" = 1028 ] && [ "$(calc '7/2')" = 3.5 ] && grep -q '^error' < <(calc '__import__("os").system("true")'); then
     pass "built-in calculator evaluates arithmetic and refuses code"
 else
     fail "built-in calculator: '$(calc '2^10 + sqrt(16)')' / '$(calc '__import__("os")')'"

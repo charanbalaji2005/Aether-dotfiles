@@ -54,7 +54,7 @@ fi
 
 # Every file with a shebang is executable; no executable lacks one.
 perm="$(cd "$REPO_DIR" && find . \( -path ./.git -o -path ./dist \) -prune -o -type f -print | while IFS= read -r f; do
-    if head -c2 "$f" | grep -q '#!'; then [ -x "$f" ] || echo "shebang but not executable: $f"
+    if [ "$(head -c2 "$f")" = '#!' ]; then [ -x "$f" ] || echo "shebang but not executable: $f"
     elif [ -x "$f" ]; then case "$f" in *.png|*.jpg|*.webp|*.gif) ;; *) echo "executable without a shebang: $f" ;; esac
     fi
 done)"

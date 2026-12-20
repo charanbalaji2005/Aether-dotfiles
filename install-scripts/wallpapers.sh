@@ -25,6 +25,7 @@ comp_wallpapers_validate() {
     local n
     n="$(find -L "$HOME/.config/aether-shell/wallpapers" "$HOME/Pictures/Wallpapers" -maxdepth 2 -type f \
         \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) 2>/dev/null | wc -l)"
-    [ "$n" -gt 0 ] && v_pass wallpapers "$n wallpapers available (Super+W)" || v_warn wallpapers "no wallpapers found"
-    command -v swww >/dev/null 2>&1 && v_pass wallpapers "swww found (animated transitions)" || v_warn wallpapers "swww missing: wallpapers can't be set"
+    if [ "$n" -gt 0 ]; then v_pass wallpapers "$n wallpapers available (Super+W)"; else v_warn wallpapers "no wallpapers found"; fi
+    if command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1; then v_pass wallpapers "$(command -v awww >/dev/null 2>&1 && echo awww || echo swww) found (animated transitions)"
+    else v_warn wallpapers "awww/swww missing: wallpapers can't be set"; fi
 }

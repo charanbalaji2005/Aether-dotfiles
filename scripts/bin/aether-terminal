@@ -9,7 +9,9 @@
 #   aether-terminal --get-shell     print the default shell
 #
 # Shells: zsh (the default), bash, tmux (reattaches a detached session, else
-# starts a new one; the shell inside is zsh), meridian (Meridian Terminal).
+# starts a new one; the shell inside is zsh), zephyr (zephyr-shell, from
+# Zephyr Terminal — formerly Meridian Shell), meridian (the older name; runs
+# zephyr-shell when the meridian command isn't there).
 # The default is stored in ~/.config/aether-shell/terminal/shell. A missing
 # shell falls back to zsh. Your login shell is never changed.
 #
@@ -22,14 +24,14 @@ set -euo pipefail
 
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/aether-shell/config.json"
 SHELL_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/aether-shell/terminal/shell"
-KNOWN=(kitty ghostty wezterm alacritty foot ptyxis gnome-terminal)
-SHELLS=(zsh bash tmux meridian)
+KNOWN=(ghostty zephyr-terminal kitty wezterm alacritty foot ptyxis gnome-terminal)
+SHELLS=(zsh bash tmux zephyr meridian)
 
 have() { command -v "$1" >/dev/null 2>&1; }
 valid_shell() { local s; for s in "${SHELLS[@]}"; do [ "$1" = "$s" ] && return 0; done; return 1; }
 default_shell() {
     local s=""
-    [ -r "$SHELL_FILE" ] && read -r s < "$SHELL_FILE" || true
+    if [ -r "$SHELL_FILE" ]; then read -r s < "$SHELL_FILE" || true; fi
     valid_shell "$s" && echo "$s" || echo zsh
 }
 describe() {
@@ -37,7 +39,8 @@ describe() {
         zsh) echo "AetherOS prompt, completion, autosuggestions" ;;
         bash) echo "the classic GNU shell" ;;
         tmux) echo "split panes, sessions that survive closing the window" ;;
-        meridian) echo "Meridian Terminal & Shell" ;;
+        zephyr) echo "Zephyr shell — job control, autosuggestions (Meridian Shell)" ;;
+        meridian) echo "Meridian Shell (now zephyr-shell)" ;;
     esac
 }
 
@@ -45,12 +48,20 @@ describe() {
 # when the terminal should simply start the login shell.
 shell_cmd() {
     local s="$1"
-    case "$s" in tmux|meridian|bash|zsh) have "$s" || s=zsh ;; esac
+    # Meridian Shell was renamed Zephyr: use zephyr-shell when meridian is gone.
+    [ "$s" = meridian ] && ! have meridian && have zephyr-shell && s=zephyr
+    case "$s" in
+        zephyr) have zephyr-shell || s=zsh ;;
+        tmux|meridian|bash|zsh) have "$s" || s=zsh ;;
+    esac
     case "$s" in
         zsh) [ "$(basename "${SHELL:-}")" = zsh ] || printf '%s\n' zsh ;;
         bash) printf '%s\n' bash ;;
         # Reattach the first detached session so closing the window loses nothing.
-        tmux) printf '%s\n' sh -c 'd=$(tmux list-sessions -F "#{session_attached} #{session_name}" 2>/dev/null | awk "\$1 == 0 { print \$2; exit }"); if [ -n "$d" ]; then exec tmux attach-session -t "$d"; else exec tmux new-session; fi' ;;
+        tmux)
+            # shellcheck disable=SC2016  # expanded by the sh -c, not here
+            printf '%s\n' sh -c 'd=$(tmux list-sessions -F "#{session_attached} #{session_name}" 2>/dev/null | awk "\$1 == 0 { print \$2; exit }"); if [ -n "$d" ]; then exec tmux attach-session -t "$d"; else exec tmux new-session; fi' ;;
+        zephyr) printf '%s\n' zephyr-shell ;;
         meridian) printf '%s\n' meridian ;;
     esac
 }
@@ -58,12 +69,12 @@ shell_cmd() {
 pick_terminal() {
     local preferred="" t
     if [ -r "$CONFIG" ]; then
-        preferred="$(grep -oE '"preferred"[[:space:]]*:[[:space:]]*"(kitty|ghostty|wezterm|alacritty|foot|ptyxis|gnome-terminal)"' "$CONFIG" | head -1 | sed -E 's/.*"([a-z-]+)"$/\1/' || true)"
+        preferred="$(grep -oE '"preferred"[[:space:]]*:[[:space:]]*"(kitty|ghostty|zephyr-terminal|wezterm|alacritty|foot|ptyxis|gnome-terminal)"' "$CONFIG" | head -1 | sed -E 's/.*"([a-z-]+)"$/\1/' || true)"
     fi
     for t in "$preferred" "${KNOWN[@]}"; do
         [ -n "$t" ] && have "$t" && { echo "$t"; return 0; }
     done
-    have notify-send && notify-send -u critical "No terminal found" "Install one: sudo dnf install kitty" || true
+    if have notify-send; then notify-send -u critical "No terminal found" "Install one: sudo dnf install kitty" || true; fi
     echo "aether-terminal: no supported terminal installed" >&2
     exit 127
 }
@@ -100,7 +111,7 @@ pick_shell() {
     for s in "${SHELLS[@]}"; do
         line="$(printf '%-9s %s' "$s" "$(describe "$s")")"
         [ "$s" = "$def" ] && line+="  ·  default"
-        have "$s" || line+="  ·  not installed"
+        if [ "$s" = zephyr ]; then have zephyr-shell || line+="  ·  not installed"; else have "$s" || line+="  ·  not installed"; fi
         rows+=("$line")
     done
     rows+=("$(printf '%-9s %s' default "Change the default shell…")")
@@ -121,7 +132,7 @@ pick_shell() {
 
 case "${1:-}" in
     -e) shift; run_in "$(pick_terminal)" "$@" ;;
-    --shell) valid_shell "${2:-}" || { echo "usage: aether-terminal --shell zsh|bash|tmux|meridian" >&2; exit 2; }; open_shell "$2" ;;
+    --shell) valid_shell "${2:-}" || { echo "usage: aether-terminal --shell zsh|bash|tmux|zephyr|meridian" >&2; exit 2; }; open_shell "$2" ;;
     --set-shell) set_shell "${2:-}"; echo "default shell: $2" ;;
     --get-shell) default_shell ;;
     --pick-shell) pick_shell ;;

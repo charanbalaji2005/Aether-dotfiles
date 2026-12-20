@@ -11,7 +11,7 @@ SwayNotificationCenter
 wlogout
 hyprlock
 hypridle
-swww
+awww|swww
 
 # Audio, light, media
 pavucontrol

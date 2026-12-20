@@ -1,4 +1,8 @@
 # shellcheck shell=bash
+# The UI_*/U_*/DET_* variables set here are read by the scripts that source it.
+# shellcheck disable=SC2034
+# Dialogs read keys from and draw on the same terminal on purpose.
+# shellcheck disable=SC2094
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Neelampalli Charan Balaji
 #
@@ -42,9 +46,10 @@ ui_init() {
     else
         U_B=""; U_D=""; U_N=""; U_OK=""; U_ERR=""; U_WARN=""; U_ACC=""; U_ACC2=""
     fi
+    # shellcheck disable=SC1003  # '|/-\' is a spinner with a literal backslash
     case "${LANG:-}${LC_ALL:-}" in
-        *UTF-8*|*utf8*) U_SPIN='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'; U_TICK='✔'; U_CROSS='✖'; U_DOT='•'; U_FULL='━'; U_EMPTY='─' ;;
-        *) U_SPIN='|/-\'; U_TICK='+'; U_CROSS='x'; U_DOT='*'; U_FULL='#'; U_EMPTY='-' ;;
+        *UTF-8*|*utf8*) U_SPIN='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'; U_TICK='✔'; U_CROSS='✖'; U_FULL='━'; U_EMPTY='─' ;;
+        *) U_SPIN='|/-\'; U_TICK='+'; U_CROSS='x'; U_FULL='#'; U_EMPTY='-' ;;
     esac
     # whiptail in the AetherOS colours (violet on deep blue).
     export NEWT_COLORS='root=white,black;window=white,black;border=magenta,black;title=brightmagenta,black;

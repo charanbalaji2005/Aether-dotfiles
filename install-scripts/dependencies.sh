@@ -25,6 +25,7 @@ wanted_packages() {
             [ "$INTERFACE" = classic ] && read_pkgs "$REPO_DIR/packages/fedora/classic-extra.txt" ;;
     esac
     detect_gpu_packages
+    detect_hw_packages
     # A login manager only when there is none (asked, or --auto).
     [ "${INSTALL_SDDM:-0}" -eq 1 ] && [ "${DET_DM:-none}" = none ] && echo sddm
     return 0
@@ -119,6 +120,64 @@ plan_packages() {
             warn "$pkg is not available for Fedora $OS_VERSION in your enabled repositories — skipped; its feature reports itself unavailable."
         fi
     done
+    requirements_report
+    return 0
+}
+
+# Per component: are its compulsory packages installed, coming, or missing?
+# REQ_BLOCKED holds "component:pkg pkg" for each one that can't be satisfied
+# from the enabled repositories (a COPR may still provide them).
+REQ_BLOCKED=()
+requirements_status() {  # requirements_status ID -> "ok" | "install:a b" | "missing:a b"
+    local id="$1" spec first alts alt inst=() miss=() hit
+    while IFS= read -r spec; do
+        [ -n "$spec" ] || continue
+        pkg_spec_installed "$spec" && continue
+        IFS='|' read -r -a alts <<< "$spec"; first="${alts[0]}"; hit=""
+        for alt in "${alts[@]}"; do
+            [[ " ${PKG_AVAILABLE[*]-} " == *" $alt "* ]] && { hit="$alt"; break; }
+        done
+        if [ -n "$hit" ]; then inst+=("$hit"); else miss+=("$first"); fi
+    done < <(comp_required "$id")
+    if [ ${#miss[@]} -gt 0 ]; then echo "missing:${miss[*]}"
+    elif [ ${#inst[@]} -gt 0 ]; then echo "install:${inst[*]}"
+    else echo ok; fi
+}
+
+requirements_report() {
+    REQ_BLOCKED=()
+    local id st copr pkg via
+    step "Required packages per component"
+    for id in $COMPONENTS; do
+        st="$(requirements_status "$id")"
+        case "$st" in
+            ok) ok "$(printf '%-15s all required packages installed' "$id")" ;;
+            install:*) info "$(printf '%-15s will install: %s' "$id" "${st#install:}")" ;;
+            missing:*)
+                REQ_BLOCKED+=("$id:${st#missing:}")
+                via=""
+                for pkg in ${st#missing:}; do copr="$(copr_for "$pkg")"; [ -n "$copr" ] && via+=" $pkg←COPR $copr"; done
+                if [ -n "$via" ]; then
+                    info "$(printf '%-15s NEEDS %s (from COPR:%s)' "$id" "${st#missing:}" "$via")"
+                else
+                    warn "$(printf '%-15s NEEDS %s — not in your repositories; this module will not work without it' "$id" "${st#missing:}")"
+                fi ;;
+        esac
+    done
+    return 0
+}
+
+# Installed afterwards? Each component's compulsory packages, re-checked.
+verify_required() {
+    local id miss bad=0
+    for id in $COMPONENTS; do
+        miss="$(comp_missing "$id" | tr '\n' ' ')"; miss="${miss% }"
+        if [ -n "$miss" ]; then
+            warn "$id needs: $miss — install it with: sudo $DNF install $miss"
+            bad=1
+        fi
+    done
+    [ "$bad" -eq 0 ] && ok "Every selected component has its required packages."
     return 0
 }
 
@@ -176,8 +235,16 @@ install_packages() {
         # packages arrive several times faster.
         local fast=(--setopt=max_parallel_downloads=10)
         if [ "$DRY" -eq 1 ]; then run sudo "$DNF" install -y "${fast[@]}" "${PKG_AVAILABLE[@]}"
-        else with_pty sudo "$DNF" install -y "${fast[@]}" "${PKG_AVAILABLE[@]}"; fi
+        elif ! with_pty sudo "$DNF" install -y "${fast[@]}" "${PKG_AVAILABLE[@]}"; then
+            # One broken or vanished package must not stop the rest: retry, skipping it.
+            warn "dnf failed for the whole set — retrying and skipping unavailable/broken packages"
+            local skip=(--skip-broken)
+            dnf_is_v5 && skip+=(--skip-unavailable)
+            with_pty sudo "$DNF" install -y "${fast[@]}" "${skip[@]}" "${PKG_AVAILABLE[@]}" \
+                || warn "some packages still could not be installed (see the dnf output above)"
+        fi
         state_set "installed_pkgs" "${PKG_AVAILABLE[*]}"
+        [ "$DRY" -eq 1 ] || verify_required
     else
         warn "Packages skipped. Features that need them will report 'unavailable'."
     fi

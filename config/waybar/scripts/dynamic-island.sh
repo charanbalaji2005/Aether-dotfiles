@@ -18,7 +18,7 @@ CFG="island"
 QS="$(command -v qs || command -v quickshell || true)"
 SHELL_QML="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/$CFG/shell.qml"
 
-running() { [ -n "$QS" ] && "$QS" list -c "$CFG" 2>/dev/null | grep -q '^Instance'; }
+running() { [ -n "$QS" ] && grep -q '^Instance' < <("$QS" list -c "$CFG" 2>/dev/null); }
 
 start() {
     [ -n "$QS" ] || { echo "dynamic-island: Quickshell is not installed" >&2; return 127; }

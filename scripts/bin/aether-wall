@@ -93,10 +93,26 @@ thumb_for() {  # thumb_for FILE -> path of a cached preview (empty if none can b
             fi
         else
             local im; im="$(command -v magick || command -v convert || true)"
-            [ -n "$im" ] && "$im" -define jpeg:size=800x500 "${f}[0]" -thumbnail '400x250^' -gravity center -extent 400x250 "$out" >/dev/null 2>&1 || true
+            if [ -n "$im" ]; then "$im" -define jpeg:size=800x500 "${f}[0]" -thumbnail '400x250^' -gravity center -extent 400x250 "$out" >/dev/null 2>&1 || true; fi
         fi
     fi
-    [ -s "$out" ] && echo "$out" || true
+    if [ -s "$out" ]; then echo "$out"; fi
+}
+
+card_for() {  # card_for FILE -> a tall portrait card for the gallery carousel (empty if none)
+    local f="$1" key out src im
+    key="$(printf 'card|%s|%s' "$f" "$(stat -c %Y "$f" 2>/dev/null || echo 0)" | md5sum | cut -c1-32)"
+    out="$THUMBS/$key.png"
+    if [ ! -s "$out" ]; then
+        mkdir -p "$THUMBS"
+        im="$(command -v magick || command -v convert || true)"
+        # Videos: crop the card out of their still frame.
+        if is_video "$f"; then src="$(thumb_for "$f")"; else src="${f}[0]"; fi
+        if [ -n "$im" ] && [ -n "$src" ]; then
+            "$im" -define jpeg:size=1200x900 "$src" -thumbnail '360x560^' -gravity center -extent 360x560 "$out" >/dev/null 2>&1 || true
+        fi
+    fi
+    if [ -s "$out" ]; then echo "$out"; else thumb_for "$f"; fi
 }
 
 record() {  # record OUTPUT FILE
@@ -235,12 +251,22 @@ gallery_order() {
     done
 }
 
+warm_cards() {  # make missing gallery cards in parallel (first open of new wallpapers)
+    local n; n="$(nproc 2>/dev/null || echo 4)"
+    export THUMBS VIDEO_RE
+    export -f card_for thumb_for is_video have
+    # shellcheck disable=SC2016  # $1 belongs to the inner bash
+    printf '%s\0' "$@" | xargs -0 -r -n 1 -P "$n" bash -c 'card_for "$1" >/dev/null' _ || true
+}
+
 picker_entries() {  # rofi rows with preview icons (NUL-separated row options can't live in a variable)
     local f thumb label
     printf '%s\0icon\x1f%s\n' "  Random" "media-playlist-shuffle"
     for f in "$@"; do
-        thumb="$(thumb_for "$f")"
+        thumb="$(card_for "$f")"
         label="$(basename "$f")"; label="${label%.*}"
+        # Long download names (name-5120x2880-12345) read badly under a card.
+        label="$(sed -E 's/[-_][0-9]{3,5}x[0-9]{3,5}([-_][0-9]+)?$//; s/[-_]+/ /g' <<< "$label")"
         is_fav "$f" && label="★ $label"
         printf '%s\0icon\x1f%s\n' "$label" "${thumb:-image-x-generic}"
     done
@@ -254,10 +280,15 @@ cmd_select() {
             notify "No wallpapers found" "Put images in ~/Pictures/Wallpapers (sub-folders become categories)" dialog-information
             return 1
         fi
+        warm_cards "${walls[@]}"
         rc=0
-        choice="$(picker_entries "${walls[@]}" | rofi -dmenu -i -show-icons -format i -p "Wallpapers" \
-            -mesg "Category: $cat   ·   Enter apply   ·   Alt+V favourite ★   ·   Alt+C category   ·   Alt+P slideshow on/off" \
+        # -scroll-method 1: the row scrolls continuously, so the selected
+        # card stays in view instead of the gallery jumping a page at a time.
+        choice="$(picker_entries "${walls[@]}" | rofi -dmenu -i -show-icons -format i -p "Wallpapers" -scroll-method 1 \
+            -mesg "<b>${#walls[@]}</b> wallpapers  ·  $cat      ←  →  browse     Enter  apply     Alt+V  ★ favourite     Alt+C  category     Alt+P  slideshow" \
             -kb-custom-1 "Alt+v" -kb-custom-2 "Alt+c" -kb-custom-3 "Alt+p" \
+            -kb-move-char-back "Control+b" -kb-move-char-forward "Control+f" \
+            -kb-row-left "Left" -kb-row-right "Right" \
             -theme "$ROFI_THEMES/wallpaper.rasi")" || rc=$?
         case "$rc" in
             0) break ;;
@@ -307,7 +338,7 @@ cmd_restore() {
     local f o any=0
     while IFS= read -r o; do
         f="$(cstate_get "wall_$o")"
-        [ -n "$f" ] && [ -f "$f" ] || continue
+        if [ -z "$f" ] || [ ! -f "$f" ]; then continue; fi
         QUIET=1 set_wall "$f" "$o" 0 && any=1
     done < <(outputs)
     if [ "$any" -eq 0 ]; then
@@ -321,7 +352,7 @@ cmd_slideshow() {
     case "${1:-status}" in
         start)
             local mins="${2:-15}"
-            [[ "$mins" =~ ^[0-9]+$ ]] && [ "$mins" -ge 1 ] || { echo "minutes must be a whole number >= 1" >&2; return 2; }
+            if ! [[ "$mins" =~ ^[0-9]+$ ]] || [ "$mins" -lt 1 ]; then echo "minutes must be a whole number >= 1" >&2; return 2; fi
             cmd_slideshow stop >/dev/null
             mkdir -p "$CLASSIC_RUNTIME"
             setsid -f "$(readlink -f "${BASH_SOURCE[0]}")" _slideshow-loop "$mins" >/dev/null 2>&1

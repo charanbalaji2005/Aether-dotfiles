@@ -18,5 +18,5 @@ comp_aether_shell_validate() {
     else
         v_fail aether-shell "Quickshell is not installed: the shell can't start (./install.sh --install builds it on request)"
     fi
-    [ -s "$HOME/.config/quickshell/aether-shell/shell.qml" ] && v_pass aether-shell "shell.qml present" || v_fail aether-shell "shell.qml missing"
+    if [ -s "$HOME/.config/quickshell/aether-shell/shell.qml" ]; then v_pass aether-shell "shell.qml present"; else v_fail aether-shell "shell.qml missing"; fi
 }

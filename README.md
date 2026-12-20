@@ -238,7 +238,7 @@ Every option is explained in **[INSTALL.md](INSTALL.md)**.
   reference.
 - **Notifications** (SwayNC) — a notification centre, do-not-disturb, themed popups.
 - **Power menu, lock screen, idle** — Wlogout, 10 Hyprlock designs, Hypridle dim → lock → suspend.
-- **Wallpapers** — 21 bundled, a gallery with favourites and categories, animated transitions (swww),
+- **Wallpapers** — 36 bundled, a gallery with favourites and categories, animated transitions (swww),
   random or next with one key.
 
 ### Look
@@ -284,7 +284,7 @@ profiles, rules or the assistant.
 | `terminal` | Kitty terminal, themed from your wallpaper, with tmux | kitty, tmux |
 | `shell` | Zsh and shell configuration | zsh, autosuggestions, syntax highlighting, eza, bat, fzf, zoxide |
 | `themes` | GTK themes and icons | adw-gtk3-theme, papirus-icon-theme, nwg-look, qt5ct, qt6ct, kvantum |
-| `wallpapers` | 21 wallpapers; yours are kept | swww |
+| `wallpapers` | 36 wallpapers; yours are kept | swww |
 | `fonts` | JetBrains Mono, Noto, JetBrainsMono Nerd Font | jetbrains-mono-fonts-all, noto fonts |
 | `notifications` | SwayNC centre and popups | SwayNotificationCenter |
 | `bluetooth` | BlueZ and Blueman | bluez, blueman |

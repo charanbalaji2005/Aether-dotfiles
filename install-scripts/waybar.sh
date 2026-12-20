@@ -27,5 +27,5 @@ for d in ("", "layouts"):
 print("\n".join(bad))
 PY
 )"
-    [ -z "$bad" ] && v_pass waybar "every bar layout parses" || v_fail waybar "invalid layout(s): $bad"
+    if [ -z "$bad" ]; then v_pass waybar "every bar layout parses"; else v_fail waybar "invalid layout(s): $bad"; fi
 }

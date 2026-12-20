@@ -101,7 +101,7 @@ stop() {
         sleep 0.1
     done
     rm -f "$PID_FILE" "$META_FILE"
-    command -v notify-send >/dev/null 2>&1 && notify-send -a "Screen recording" "Recording saved" "$file" || true
+    if command -v notify-send >/dev/null 2>&1; then notify-send -a "Screen recording" "Recording saved" "$file" || true; fi
     echo "$file"
 }
 

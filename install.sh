@@ -14,6 +14,8 @@
 #   ./install.sh --uninstall  remove AetherOS's links and services; keeps your files
 #   ./install.sh --rollback   undo the installation and put your old configs back
 #   ./install.sh --list-components
+#   ./install.sh --status     every component: required packages installed / missing
+#   ./install.sh --repair     install the missing required packages of your components
 #
 # Options:
 #   --components a,b,…  install only these components (see --list-components)
@@ -112,16 +114,17 @@ ARCHIVE=""
 ENABLE_BLUETOOTH=""     # "": ask, 1: yes, 0: no
 ENABLE_SDDM_THEME=0
 UPDATE_PACKAGES=0
+BUILD_ZEPHYR=0          # 1: build Zephyr Terminal from source (onboarding yes / --auto)
 INSTALL_SDDM=0          # 1: install and enable SDDM (only when there is no login manager)
 MAKE_ZSH_DEFAULT=0      # 1: make zsh the login shell
 AUTO=0
 COMPONENTS=""
 
-usage() { sed -n '5,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '5,42p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --check|--dry-run|--install|--update|--uninstall|--rollback|--restore|--list-components)
+        --check|--dry-run|--install|--update|--uninstall|--rollback|--restore|--list-components|--status|--repair)
             [ -z "$ACTION" ] || { echo "Choose one of --check/--dry-run/--install/--update/--restore/--uninstall/--rollback." >&2; exit 2; }
             ACTION="${1#--}" ;;
         --mode) shift; MODE="${1:-}" ;;
@@ -172,7 +175,7 @@ resolve_components() {
         COMPONENTS="$(comp_normalize "$INTERFACE" "$COMPONENTS_ARG")" || exit 2
     elif [ -n "$PRESET" ]; then
         COMPONENTS="$(comp_preset "$PRESET" "$INTERFACE" | tr '\n' ' ')"
-    elif [ "$ACTION" = update ] && [ -n "$(comp_saved)" ]; then
+    elif { [ "$ACTION" = update ] || [ "$ACTION" = status ] || [ "$ACTION" = repair ]; } && [ -n "$(comp_saved)" ]; then
         COMPONENTS="$(comp_normalize "$INTERFACE" "$(comp_saved)" 2>/dev/null || comp_preset recommended "$INTERFACE" | tr '\n' ' ')"
     else
         case "$MODE" in
@@ -258,7 +261,7 @@ state_done() { [ -f "$STATE_FILE" ] && grep -qx "done=$1" "$STATE_FILE"; }
 state_mark() { [ "$DRY" -eq 1 ] || { mkdir -p "$STATE_DIR"; echo "done=$1" >> "$STATE_FILE"; }; }
 state_set()  { [ "$DRY" -eq 1 ] || { mkdir -p "$STATE_DIR"; echo "$1=$2" >> "$STATE_FILE"; }; }
 # A missing key is a normal answer (empty), not an error.
-state_get()  { [ -f "$STATE_FILE" ] && grep "^$1=" "$STATE_FILE" | tail -1 | cut -d= -f2- || true; }
+state_get()  { if [ -f "$STATE_FILE" ]; then grep "^$1=" "$STATE_FILE" | tail -1 | cut -d= -f2- || true; fi; }
 
 start_log() {
     mkdir -p "$LOG_DIR"
@@ -301,7 +304,7 @@ OS_ID="${AETHER_TEST_OS_ID:-$OS_ID}"; OS_VERSION="${AETHER_TEST_OS_VERSION:-$OS_
 
 DNF=""
 if command -v dnf5 >/dev/null 2>&1; then DNF="dnf5"; elif command -v dnf >/dev/null 2>&1; then DNF="dnf"; fi
-dnf_is_v5() { [ "$DNF" = "dnf5" ] || { [ -n "$DNF" ] && "$DNF" --version 2>/dev/null | grep -qi 'dnf5'; }; }
+dnf_is_v5() { [ "$DNF" = "dnf5" ] || { [ -n "$DNF" ] && grep -qi 'dnf5' < <("$DNF" --version 2>/dev/null); }; }
 
 # The managed paths of the selected components (plus AetherOS's commands).
 selected_targets() {
@@ -360,8 +363,8 @@ preflight() {
     local g
     for g in "${DET_GPUS[@]}"; do info "GPU: $g"; done
     case "$DET_GPU_VENDORS" in
-        *nvidia*) [ "$DET_NVIDIA_DRIVER" -eq 1 ] && ok "NVIDIA proprietary driver in use (kept)" \
-            || info "NVIDIA GPU on nouveau/no driver: nothing is installed or replaced (plan: aether graphics install-nvidia --dry-run)" ;;
+        *nvidia*) if [ "$DET_NVIDIA_DRIVER" -eq 1 ]; then ok "NVIDIA proprietary driver in use (kept)"
+            else info "NVIDIA GPU on nouveau/no driver: nothing is installed or replaced (plan: aether graphics install-nvidia --dry-run)"; fi ;;
     esac
 
     # Security posture: reported, never changed.
@@ -476,7 +479,7 @@ do_install() {
 
 # The final summary, on the terminal (and in the log).
 finish_summary() {
-    local what="$1" id installed=() skipped=() failed=() counts vf=0 vw=0 warns=0
+    local what="$1" id installed=() skipped=() failed=() vf=0 vw=0 warns=0
     [ -n "$WARN_FILE" ] && [ -f "$WARN_FILE" ] && warns="$(wc -l < "$WARN_FILE")"
     if [ -n "$REPORT_FILE" ] && [ -f "$REPORT_FILE.counts" ]; then read -r vf vw < "$REPORT_FILE.counts"; fi
     for id in $(comp_list "$INTERFACE"); do
@@ -612,6 +615,75 @@ do_restore() {
     echo "Restore one with: ./restore.sh --archive FILE   ·   undo the whole install: ./install.sh --rollback"
 }
 
+# ── status and repair ───────────────────────────────────────────────────
+# do_status: every component of this interface — selected or not, and
+# whether its compulsory packages are installed. Read-only.
+do_status() {
+    step "Hardware"
+    detect_summary | sed 's/^/        /'
+    step "Components ($INTERFACE interface) — required packages"
+    local id miss sel n_miss=0
+    for id in $(comp_list "$INTERFACE"); do
+        sel="  "; [[ " $COMPONENTS " == *" $id "* ]] && sel="* "
+        miss="$(comp_missing "$id" | tr '\n' ' ')"; miss="${miss% }"
+        if [ -z "$miss" ]; then
+            printf '  %sOK%s    %s%-15s %s\n' "$G" "$N" "$sel" "$id" "$(comp_label "$id")"
+        else
+            [[ " $COMPONENTS " == *" $id "* ]] && n_miss=$((n_miss + 1))
+            printf '  %sNEEDS%s %s%-15s %s\n' "$Y" "$N" "$sel" "$id" "missing: $miss"
+        fi
+    done
+    echo "        (* = selected; your selection is saved in $(comp_saved_file | sed "s|^$HOME|~|"))"
+    echo
+    if [ "$n_miss" -gt 0 ]; then
+        echo "  $n_miss selected component(s) miss required packages. Install them with: ./install.sh --repair"
+        return 1
+    fi
+    echo "  ${G}Every selected component has its required packages.${N}"
+}
+
+# do_repair: install just the missing compulsory (and wanted) packages of
+# the selected components, enabling a listed COPR if needed (asks, or --enable-copr).
+do_repair() {
+    INSTALL_PACKAGES=1
+    WARN_FILE="$(mktemp)"
+    preflight >/dev/null
+    plan_packages
+    if [ ${#PKG_AVAILABLE[@]} -eq 0 ] && [ -z "$(coprs_needed)" ]; then
+        ok "Nothing to install."
+    else
+        install_packages
+    fi
+    step "Result"
+    verify_required
+}
+
+# ensure_prereqs: what the installer itself needs (dialogs, git, python3…).
+# Missing ones are listed and installed with one dnf command after a yes
+# (--yes / --auto agree); without them the installer still runs, plainer.
+ensure_prereqs() {
+    [ "$INSTALL_PACKAGES" -eq 1 ] && [ "$OS_ID" = fedora ] && [ -n "$DNF" ] || return 0
+    local want=() nice=() cmd pkg need="git:git python3:python3 curl:curl"
+    # The dialog windows need whiptail, unless plain prompts were asked for.
+    [ "${AETHER_UI:-auto}" = plain ] || need="whiptail:newt $need"
+    for cmd in $need; do
+        command -v "${cmd%%:*}" >/dev/null 2>&1 || want+=("${cmd#*:}")
+    done
+    [ ${#want[@]} -gt 0 ] || return 0
+    # Nice to have (the installer has fallbacks): added only to a needed install.
+    for cmd in rsync:rsync lspci:pciutils script:util-linux-script; do
+        command -v "${cmd%%:*}" >/dev/null 2>&1 && continue
+        pkg="${cmd#*:}"; [[ " ${nice[*]-} " == *" $pkg "* ]] || nice+=("$pkg")
+    done
+    want+=("${nice[@]}")
+    [ "$DRY" -eq 1 ] && { info "Installer prerequisites missing: ${want[*]} (would install them first)"; return 0; }
+    echo "The installer needs these first: ${want[*]}"
+    local r=""
+    if [ "$ASSUME_YES" -eq 1 ] || { [ -t 0 ] && read -r -t 120 -p "Install them now with sudo $DNF install? [Y/n] " r && [ "$r" != n ] && [ "$r" != N ]; }; then
+        sudo "$DNF" install -y "${want[@]}" || echo "Some prerequisites could not be installed; continuing with what is there."
+    fi
+}
+
 # ── onboarding (an interactive terminal, no action flag) ────────────────
 tui_welcome() {
     printf '\033[2J\033[H' > "$UI_TTY"
@@ -673,12 +745,15 @@ EOF
 tui_select_components() {
     local preset sel items=() id
     preset="$(ui_menu "Choose components" "What would you like to install?" \
-        recommended "Recommended installation — the complete AetherOS desktop" \
-        all "Select all — everything, including the login screen theme" \
+        recommended "Recommended installation — the complete AetherOS desktop$([ "$DET_LAPTOP" -eq 1 ] && echo ' + laptop support')" \
+        everything "Everything — every component, terminal, module and app (complete package set)" \
+        all "Select all components — choose the package set next" \
         custom "Custom installation — pick each component" \
         none "Deselect all — start from nothing and pick")" || return 1
     case "$preset" in
-        recommended|all) COMPONENTS="$(comp_preset "$preset" "$INTERFACE" | tr '\n' ' ')"; COMPONENTS="${COMPONENTS% }"; return 0 ;;
+        everything) MODE=complete; COMPONENTS="$(comp_preset all "$INTERFACE" | tr '\n' ' ')"; COMPONENTS="${COMPONENTS% }"; return 0 ;;
+        recommended) COMPONENTS="$(comp_preset recommended "$INTERFACE" | tr '\n' ' ')"; COMPONENTS="${COMPONENTS% }"; return 0 ;;
+        all) COMPONENTS="$(comp_preset all "$INTERFACE" | tr '\n' ' ')"; COMPONENTS="${COMPONENTS% }"; tui_select_mode; return 0 ;;
     esac
     local on
     for id in $(comp_list "$INTERFACE"); do
@@ -689,6 +764,46 @@ tui_select_components() {
     sel="$(ui_checklist "Components" "Space toggles · Enter confirms. Unselected parts keep your current configuration." "${items[@]}")" || return 1
     [ -n "$sel" ] || { ui_msg "Nothing selected" "Select at least one component."; return 1; }
     COMPONENTS="$(comp_normalize "$INTERFACE" "$sel")"
+    tui_select_mode
+}
+
+# The package set on top of the components' own packages.
+tui_select_mode() {
+    local m
+    m="$(ui_menu "Package set" "Besides each component's own packages, install:" \
+        recommended "Recommended — idle/lock, night light, power profiles, recording, file search" \
+        complete "Complete — plus video wallpapers, visualiser, diagnostics, display editor, extras" \
+        minimal "Minimal — only what the selected components strictly need")" || return 0
+    MODE="$m"
+}
+
+# Components whose required packages no repository (or listed COPR) offers:
+# say so, and let the user keep them (they report "unavailable") or drop them.
+tui_requirements() {
+    [ "$INSTALL_PACKAGES" -eq 1 ] || return 0
+    local entry id pkgs pkg text="" hard=()
+    for entry in "${REQ_BLOCKED[@]}"; do
+        id="${entry%%:*}"; pkgs="${entry#*:}"
+        local copr_ok=1
+        for pkg in $pkgs; do [ -n "$(copr_for "$pkg")" ] && [ "$ENABLE_COPR" -eq 1 ] || copr_ok=0; done
+        [ "$copr_ok" -eq 1 ] && continue
+        text+="  • $id needs: $pkgs"$'\n'
+        hard+=("$id")
+    done
+    [ ${#hard[@]} -gt 0 ] || return 0
+    local c
+    c="$(ui_menu "Required packages missing" "These modules need packages that your enabled repositories don't have:
+
+$text
+Without them the module won't work (it reports itself unavailable)." \
+        keep "Install anyway — I'll add the packages myself later (./install.sh --repair)" \
+        drop "Leave these modules out" \
+        cancel "Cancel the installation")" || return 1
+    case "$c" in
+        drop) for id in "${hard[@]}"; do COMPONENTS="$(sed -E "s/(^| )$id( |$)/ /" <<< " $COMPONENTS " | xargs)"; done ;;
+        cancel) return 1 ;;
+    esac
+    return 0
 }
 
 needs_sudo() {
@@ -717,6 +832,7 @@ tui_install() {
     local coprs extra=""
     coprs="$(coprs_needed)"
     if [ "$INSTALL_PACKAGES" -eq 1 ] && [ -n "$coprs" ]; then
+        # shellcheck disable=SC2001  # prefixes every line of a list
         if ui_yesno "Repositories for Hyprland (COPR)" "Your Fedora repositories don't have: ${PKG_MISSING[*]}
 
 They come from these COPR repositories (community-built, not Fedora's own):
@@ -727,6 +843,7 @@ Without them the desktop can't run. Enable them?"; then
             extra=" plus from COPR: ${PKG_MISSING[*]}"
         fi
     fi
+    tui_requirements || { rm -f "$plan"; return 0; }
     if [ "$INSTALL_PACKAGES" -eq 1 ] && { [ ${#PKG_AVAILABLE[@]} -gt 0 ] || [ -n "$extra" ]; }; then
         ui_yesno "Packages" "These will be installed with sudo dnf install:
 
@@ -743,9 +860,14 @@ Install them?" || { INSTALL_PACKAGES=0; ENABLE_COPR=0; }
             ui_yesno "Login shell" "Make zsh your login shell (sudo usermod -s /usr/bin/zsh $USER)?" && MAKE_ZSH_DEFAULT=1
         fi
     fi
+    # shellcheck disable=SC2034  # INSTALL_FONTS is read by install-scripts/fonts.sh
     if [[ " $COMPONENTS " == *" fonts "* ]] && ! fc-list 2>/dev/null | grep -i "Nerd Font" >/dev/null; then
         ui_yesno "Icon font" "The bar and menu icons need JetBrainsMono Nerd Font (not packaged by Fedora).
 Download it from its GitHub release (SHA-256 verified) to ~/.local/share/fonts?" || INSTALL_FONTS=0
+    fi
+    if [[ " $COMPONENTS " == *" zephyr "* ]] && ! command -v zephyr-terminal >/dev/null 2>&1; then
+        ui_yesno "Zephyr Terminal" "Build Zephyr Terminal 2.6.0 (your Meridian Shell terminal) from its source
+repository and install it to ~/.local? Takes a minute or two; no root needed." && BUILD_ZEPHYR=1
     fi
     if [[ " $COMPONENTS " == *" bluetooth "* ]] && ! systemctl is-enabled bluetooth.service >/dev/null 2>&1; then
         if ui_yesno "Bluetooth" "Enable and start the Bluetooth service (sudo systemctl enable --now bluetooth)?"; then ENABLE_BLUETOOTH=1; else ENABLE_BLUETOOTH=0; fi
@@ -761,9 +883,10 @@ and selected by /etc/sddm.conf.d/10-aetheros.conf (delete it to undo)." && ENABL
     # Every answer is now in its own setting; nothing is asked during the run.
     ASSUME_YES=1
     local summary
-    summary="Components ($(wc -w <<< "$COMPONENTS")): $(echo "$COMPONENTS" | sed 's/ /, /g')
+    summary="Components ($(wc -w <<< "$COMPONENTS")): ${COMPONENTS// /, }
 
-Packages: $([ "$INSTALL_PACKAGES" -eq 1 ] && echo "${#PKG_AVAILABLE[@]} to install" || echo "none (skipped)")
+Packages: $([ "$INSTALL_PACKAGES" -eq 1 ] && echo "${#PKG_AVAILABLE[@]} to install (package set: $MODE)" || echo "none (skipped)")
+Machine:  $DET_CHASSIS — ${DET_HW_FEATURES:-no special hardware}
 Backup:   ~/.aetheros-backups/ + <path>.bak.<time> for anything replaced
 Interface: $INTERFACE
 
@@ -777,6 +900,7 @@ Nothing is overwritten or deleted, and nothing reboots. Start the installation?
     ui_banner "$REPO_DIR/assets/logo.txt" "$AETHER_VERSION"
     if needs_sudo; then
         ui_say "  Administrator rights are needed for: packages / system services. Your password is asked once."
+        # shellcheck disable=SC2024  # sudo asks for the password on the terminal
         if ! sudo -v < "$UI_TTY"; then
             ui_msg "No administrator rights" "sudo failed: the installation continues without packages or system services."
             INSTALL_PACKAGES=0; ENABLE_COPR=0; ENABLE_BLUETOOTH=0; ENABLE_SDDM_THEME=0
@@ -806,7 +930,7 @@ tui_finish() {
         printf '\n  Press Enter for the final menu ' > "$UI_TTY"; IFS= read -r _ < "$UI_TTY" || true
         choice="$(ui_menu "$([ "${1:-0}" -eq 0 ] && echo 'Installation complete ✔' || echo 'Installation finished with problems')" \
             "Log out and choose Hyprland at your login screen to start AetherOS.
-Backup: $(b="$(state_get last_backup)"; echo "${b:-none needed (nothing was in the way)}" | sed "s|^$HOME|~|")
+Backup: $(b="$(state_get last_backup)"; b="${b:-none needed (nothing was in the way)}"; echo "${b/#$HOME/\~}")
 Log: ${LOG_FILE/#$HOME/\~}" "${items[@]}")" || return 0
         case "$choice" in
             restart)
@@ -830,7 +954,8 @@ machine settings and validate. Your settings are snapshotted first
     [ -n "$DNF" ] && [ "$OS_ID" = fedora ] && ui_yesno "Packages" "Also install packages that the new version needs (sudo dnf)?" && UPDATE_PACKAGES=1 && ASSUME_YES=1
     printf '\033[2J\033[H' > "$UI_TTY"
     ui_banner "$REPO_DIR/assets/logo.txt" "$AETHER_VERSION"
-    [ "$UPDATE_PACKAGES" -eq 1 ] && { sudo -v < "$UI_TTY" || UPDATE_PACKAGES=0; }
+    # shellcheck disable=SC2024  # sudo asks for the password on the terminal
+    if [ "$UPDATE_PACKAGES" -eq 1 ]; then sudo -v < "$UI_TTY" || UPDATE_PACKAGES=0; fi
     ACTION=update; UI_LIVE=1
     COMPONENTS_ARG="" PRESET=""; resolve_components
     acquire_lock
@@ -863,9 +988,30 @@ tui_restore() {
             a="$(ui_menu "Backup archives" "Newest first. The current state is backed up again before restoring." "${items[@]}")" || return 0
             ui_yesno "Restore" "Restore $(basename "$a")? Current configs at the managed paths are archived first, then replaced." no || return 0
             printf '\033[2J\033[H' > "$UI_TTY"
-            bash "$REPO_DIR/scripts/restore.sh" "$a" --yes 9>&- > "$UI_TTY" 2>&1 \
-                && ui_msg "Restored" "$(basename "$a") was restored." || ui_msg "Restore failed" "See the messages above." ;;
+            if bash "$REPO_DIR/scripts/restore.sh" "$a" --yes 9>&- > "$UI_TTY" 2>&1; then
+                ui_msg "Restored" "$(basename "$a") was restored."
+            else ui_msg "Restore failed" "See the messages above."; fi ;;
     esac
+}
+
+tui_status() {
+    local f; f="$(mktemp)"
+    COMPONENTS_ARG="" PRESET=""; [ -n "$(comp_saved)" ] && COMPONENTS="$(comp_normalize "$INTERFACE" "$(comp_saved)" 2>/dev/null || echo "$COMPONENTS")"
+    do_status > "$f" 2>&1 || true
+    sed -i 's/\x1b\[[0-9;]*m//g' "$f"
+    ui_textbox "Component status" "$f"
+    rm -f "$f"
+}
+
+tui_repair() {
+    [ -n "$(comp_saved)" ] && COMPONENTS="$(comp_normalize "$INTERFACE" "$(comp_saved)" 2>/dev/null || echo "$COMPONENTS")"
+    ui_yesno "Install missing packages" "Check the required packages of: $COMPONENTS
+and install whatever is missing (sudo dnf install)?" || return 0
+    printf '\033[2J\033[H' > "$UI_TTY"
+    ACTION=repair; ASSUME_YES=1
+    acquire_lock; start_log
+    do_repair 9>&- || true
+    ui_msg "Done" "Log: ${LOG_FILE/#$HOME/\~}"
 }
 
 tui_main() {
@@ -883,6 +1029,9 @@ $(printf '%s\n' "${DET_GPUS[@]}")
 $DET_RAM · $DET_DESKTOP$note" \
             install "Start installation" \
             update "Update existing dotfiles" \
+            status "Component status — which modules miss required packages" \
+            repair "Install missing required packages" \
+            hardware "Hardware detected on this machine" \
             restore "Restore previous configuration" \
             info "Installation information" \
             support "Support the project ⭐" \
@@ -891,6 +1040,9 @@ $DET_RAM · $DET_DESKTOP$note" \
             install) tui_install; exit 0 ;;
             update) tui_update; exit 0 ;;
             restore) tui_restore ;;
+            status) tui_status ;;
+            repair) tui_repair ;;
+            hardware) local hw; hw="$(mktemp)"; { detect_summary; echo; echo "Optional hardware helpers that would be added:"; detect_hw_packages; detect_gpu_packages; } | sed 's/^?//' > "$hw"; ui_textbox "Hardware" "$hw"; rm -f "$hw" ;;
             info) tui_info ;;
             support) support_screen always ;;
             exit) exit 0 ;;
@@ -898,6 +1050,9 @@ $DET_RAM · $DET_DESKTOP$note" \
     done
 }
 
+case "${ACTION:-interactive}" in
+    interactive|install|repair) ui_has_tty && [ -t 1 ] || [ "$ASSUME_YES" -eq 1 ] && ensure_prereqs ;;
+esac
 ui_init
 case "${ACTION:-interactive}" in
     check)
@@ -914,6 +1069,8 @@ case "${ACTION:-interactive}" in
     install) acquire_lock; start_log; do_install 9>&- ;;
     update) acquire_lock; start_log; do_update 9>&- ;;
     restore) do_restore ;;
+    status) do_status ;;
+    repair) acquire_lock; start_log; do_repair 9>&- ;;
     uninstall) acquire_lock; start_log; do_uninstall 9>&- ;;
     rollback) acquire_lock; start_log; do_rollback 9>&- ;;
 esac

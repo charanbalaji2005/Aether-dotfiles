@@ -29,6 +29,7 @@ comp_hyprland_install() {
             echo
             echo "$marker — $n keybind(s), commented out."
             echo "# Uncomment the ones you want (define any \$variables they use), then check: aether-bindings check"
+            # shellcheck disable=SC2001  # comments out every line
             sed 's/^/# /' <<< "$binds"
         } >> "$user"
         ok "$n of your keybinds saved (commented out) in ~/.config/aether-shell/hypr/user.conf"
@@ -42,14 +43,14 @@ comp_hyprland_validate() {
     for frag in hardware compat profile theme interface user; do
         [ -f "$HOME/.config/aether-shell/hypr/$frag.conf" ] || missing+=" $frag.conf"
     done
-    [ -z "$missing" ] && v_pass hyprland "every sourced fragment exists" || v_fail hyprland "missing fragments:$missing (run: aether repair)"
+    if [ -z "$missing" ]; then v_pass hyprland "every sourced fragment exists"; else v_fail hyprland "missing fragments:$missing (run: aether repair)"; fi
     if command -v python3 >/dev/null 2>&1; then
         if aether hyprland >/dev/null 2>&1; then v_pass hyprland "configuration validates (aether hyprland)"
         else v_warn hyprland "aether hyprland reported problems — run it to see them"; fi
     fi
     if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -s "$(aether_state_dir)/hypr-lua.log" ]; then
         local p; p="$(head -n1 "$(aether_state_dir)/hypr-lua.log" | grep -oE '[0-9]+ problem' | cut -d' ' -f1)"
-        [ "${p:-0}" -eq 0 ] && v_pass hyprland "running Hyprland loaded the config without problems" \
-            || v_warn hyprland "running Hyprland reported $p problem(s): ~/.local/state/aether/hypr-lua.log"
+        if [ "${p:-0}" -eq 0 ]; then v_pass hyprland "running Hyprland loaded the config without problems"
+        else v_warn hyprland "running Hyprland reported $p problem(s): ~/.local/state/aether/hypr-lua.log"; fi
     fi
 }

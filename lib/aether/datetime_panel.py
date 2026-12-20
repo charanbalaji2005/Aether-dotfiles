@@ -5,7 +5,8 @@ with seconds, the full date, week and day of the year, the time zone, the
 weather in detail (hourly and three-day forecast, sunrise and sunset), a month
 calendar that counts the days to the date you pick, world clocks and uptime.
 On Hyprland it is a layer-shell surface (namespace "aether-calendar") so the
-compositor blurs what is behind it. Escape or clicking elsewhere closes it.
+compositor blurs what is behind it. Escape or a click anywhere outside it
+(the bar included) closes it with a short fade.
 
 World clocks come from the state key world_clocks (comma-separated IANA zone
 names); the weather from aether-weather's cache.
@@ -28,12 +29,8 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 from aether import classic_colors as cc  # noqa: E402
+from aether.popup import PopupWindow  # noqa: E402
 
-try:
-    gi.require_version("GtkLayerShell", "0.1")
-    from gi.repository import GtkLayerShell  # noqa: E402
-except (ValueError, ImportError):
-    GtkLayerShell = None
 
 WEATHER_CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "aether", "weather.json")
 DEFAULT_CLOCKS = "UTC,Europe/London,America/New_York,Asia/Tokyo"
@@ -75,7 +72,7 @@ CSS = """
 .dt-nav { font-family: "JetBrainsMono Nerd Font"; font-size: 14px; color: white; background-image: none;
           background-color: transparent; border: none; box-shadow: none; text-shadow: none;
           min-width: 28px; min-height: 28px; border-radius: 99px; padding: 0 6px; }
-.dt-nav label { color: white; }
+.dt-nav label, .dt-nav image { color: white; }
 button.dt-nav, button.dt-nav:backdrop, button.dt-nav:active, button.dt-nav:focus {
     background-image: none; background-color: alpha(white, 0.06); border-color: transparent; box-shadow: none; outline: none; }
 button.dt-nav:hover { background-color: alpha(white, 0.16); }
@@ -316,9 +313,18 @@ class Panel(Gtk.Box):
         head = Gtk.Box(spacing=4)
         self.month_lb = label("", "dt-month")
         head.pack_start(self.month_lb, True, True, 0)
-        for text, cls, cb in (("󰅁", "", lambda *_: self.shift(-1)), ("Today", "today", lambda *_: self.go_today()),
-                              ("󰅂", "", lambda *_: self.shift(1))):
-            b = Gtk.Button(label=text)
+        for text, cls, cb in (("go-previous-symbolic", "", lambda *_: self.shift(-1)),
+                              ("Today", "today", lambda *_: self.go_today()),
+                              ("go-next-symbolic", "", lambda *_: self.shift(1))):
+            if text.endswith("-symbolic"):
+                # A theme icon, not a Nerd Font glyph: it can't turn into a
+                # placeholder box when the font is missing or lacks the glyph.
+                b = Gtk.Button()
+                b.set_image(Gtk.Image.new_from_icon_name(text, Gtk.IconSize.MENU))
+                b.set_always_show_image(True)
+                b.set_tooltip_text("Previous month" if "previous" in text else "Next month")
+            else:
+                b = Gtk.Button(label=text)
             b.get_style_context().add_class("dt-nav")
             if cls:
                 b.get_style_context().add_class(cls)
@@ -401,33 +407,13 @@ class Panel(Gtk.Box):
         self.world.show_all()
 
 
-class Window(Gtk.Window):
-    def __init__(self, bottom: bool = False) -> None:
-        super().__init__(title="Date & Time")
-        self.set_wmclass("aether-calendar", "AetherOS Date & Time")
-        self.get_style_context().add_class("dt-window")
-        screen = self.get_screen()
-        if screen.get_rgba_visual():
-            self.set_visual(screen.get_rgba_visual())
-        self.set_app_paintable(True)
-        self.set_decorated(False)
-        if GtkLayerShell and GtkLayerShell.is_supported():
-            edge = GtkLayerShell.Edge.BOTTOM if bottom else GtkLayerShell.Edge.TOP
-            GtkLayerShell.init_for_window(self)
-            GtkLayerShell.set_namespace(self, "aether-calendar")
-            GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
-            GtkLayerShell.set_anchor(self, edge, True)  # one edge only: centred along it
-            GtkLayerShell.set_margin(self, edge, 50)
-            GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
-        load_css(glass_alpha())
-        self.add(Panel())
-        self.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and self.close())
-        self.connect("focus-out-event", lambda *_a: GLib.timeout_add(150, self.close_if_unfocused))
+class Window(PopupWindow):
+    """Hangs from the bar's clock; any click outside it closes it (animated)."""
 
-    def close_if_unfocused(self) -> bool:
-        if not self.is_active():
-            self.close()
-        return False
+    def __init__(self, bottom: bool = False) -> None:
+        load_css(glass_alpha())
+        super().__init__("Date & Time", "aether-calendar", Panel(), "dt-window",
+                         edge="bottom" if bottom else "top", align="center", margin=50)
 
 
 def mark_closed() -> None:

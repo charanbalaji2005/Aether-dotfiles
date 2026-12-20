@@ -12,7 +12,7 @@
 set -uo pipefail
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/aether-shell/config.json"
 
-if wl-paste --list-types 2>/dev/null | grep -qx 'x-kde-passwordManagerHint'; then
+if grep -qx 'x-kde-passwordManagerHint' < <(wl-paste --list-types 2>/dev/null); then
     if [ "$(wl-paste --type x-kde-passwordManagerHint 2>/dev/null)" = "secret" ]; then
         cat >/dev/null
         exit 0

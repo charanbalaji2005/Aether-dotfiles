@@ -17,7 +17,8 @@ comp_shell_install() {
 comp_shell_validate() {
     v_need shell zsh zsh
     if [[ "$(readlink -f "$HOME/.zshrc" 2>/dev/null)" == "$REPO_DIR"/* ]]; then
-        zsh -n "$HOME/.zshrc" 2>/dev/null && v_pass shell "~/.zshrc (AetherOS) parses" || v_fail shell "~/.zshrc has a syntax error"
+        # shellcheck disable=SC2088  # "~" is display text here, not a path
+        if zsh -n "$HOME/.zshrc" 2>/dev/null; then v_pass shell "~/.zshrc (AetherOS) parses"; else v_fail shell "~/.zshrc has a syntax error"; fi
     else
         v_pass shell "your own ~/.zshrc was kept (AetherOS's: config/zsh/.zshrc)"
     fi

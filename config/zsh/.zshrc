@@ -74,8 +74,11 @@ setopt PROMPT_SUBST
 zstyle ':vcs_info:git:*' formats ' %F{5}(%b)%f'
 precmd() { vcs_info }
 
-PROMPT='%F{4}%~%f${vcs_info_msg_0_}
-%(?.%F{6}.%F{1})❯%f '
+# Line 1: user and the current folder (~ is your home, /home/$USER), bold and
+# bright so it reads on any background; a folder icon when a Nerd Font is there.
+if fc-list 2>/dev/null | grep -qi "nerd font"; then _aether_dir_icon=' '; _aether_user_icon=' '; else _aether_dir_icon=''; _aether_user_icon=''; fi
+PROMPT='%B%F{13}${_aether_user_icon}%n%f%b %F{8}in%f %B%F{12}${_aether_dir_icon}%~%f%b${vcs_info_msg_0_}
+%(?.%F{14}.%F{9})❯%f '
 
 # ── Plugins (Fedora paths first; Arch-style paths as a fallback) ─────────
 for _p in /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh \

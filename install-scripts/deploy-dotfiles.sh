@@ -63,5 +63,5 @@ moved_aside() {
 copy_tree() {
     mkdir -p "$2"
     if command -v rsync >/dev/null 2>&1; then rsync -a --ignore-existing "$1/" "$2/"
-    else cp -rn "$1/." "$2/"; fi
+    else cp -Rn "$1/." "$2/"; fi
 }

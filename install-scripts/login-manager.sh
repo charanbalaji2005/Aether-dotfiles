@@ -38,6 +38,6 @@ comp_login_manager_install() {
 
 comp_login_manager_validate() {
     [ "${DET_DM:-none}" = sddm ] || { v_pass login-manager "${DET_DM:-no} login manager: left untouched (only SDDM is themed)"; return 0; }
-    [ -f "$SDDM_THEME_DIR/Main.qml" ] && [ -f "$SDDM_DROPIN" ] && v_pass login-manager "SDDM theme installed and selected" \
-        || v_warn login-manager "SDDM theme not installed"
+    if [ -f "$SDDM_THEME_DIR/Main.qml" ] && [ -f "$SDDM_DROPIN" ]; then v_pass login-manager "SDDM theme installed and selected"
+    else v_warn login-manager "SDDM theme not installed"; fi
 }

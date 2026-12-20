@@ -30,7 +30,7 @@ for unit in "$REPO_DIR"/system/systemd/*.service; do
     fi
     grep -q "^ExecStart=" "$unit" || fail "$name has no ExecStart"
     # StartLimit* belong to [Unit]; in [Service] systemd ignores them with a warning.
-    if awk '/^\[Service\]/{s=1;next} /^\[/{s=0} s && /^StartLimit/' "$unit" | grep -q .; then
+    if grep -q . < <(awk '/^\[Service\]/{s=1;next} /^\[/{s=0} s && /^StartLimit/' "$unit"); then
         fail "$name sets StartLimit* in [Service] (must be in [Unit])"
     fi
     pass "$name structurally valid (systemd-analyze verification: below)"
@@ -146,7 +146,7 @@ targets="$(grep -rhoE 'target: "[a-z]+"' "$SHELL_DIR" --include=*.qml | sed -E '
 calls="$( { grep -hoE '\$shell [a-z]+ ' "$REPO_DIR/config/hypr/interfaces/aether.conf"; grep -hoE 'ipc [a-z]+ ' "$REPO_DIR/scripts/bin/aether"; } \
     | awk '{print $2}' | grep -vx call | sort -u)"
 for t in $calls; do
-    if echo "$targets" | grep -qx "$t"; then
+    if grep -qx "$t" <<< "$targets"; then
         pass "IPC target '$t' exists"
     else
         fail "IPC target '$t' is called but no IpcHandler declares it"

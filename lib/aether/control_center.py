@@ -1,6 +1,8 @@
 """AetherOS Control Centre panel (classic interface) — Super+A or the bar's 󰒓 button.
 
-A frosted-glass panel in the top-right corner with the controls chosen in
+GNOME-style quick settings in the top-right corner: battery, clock and system
+buttons, full-width brightness and volume sliders, pill toggles that show their
+state, the media card and a row of actions, built from the controls chosen in
 Settings → Control Centre. On Hyprland it is a layer-shell surface (namespace
 "aether-control") so the compositor blurs what is behind it; without
 gtk-layer-shell it falls back to a floating window. States are read from the
@@ -23,114 +25,120 @@ from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 from aether import classic_colors as cc  # noqa: E402
 from aether import controls as ctl  # noqa: E402
+from aether.popup import PopupWindow  # noqa: E402
 
-try:
-    gi.require_version("GtkLayerShell", "0.1")
-    from gi.repository import GtkLayerShell  # noqa: E402
-except (ValueError, ImportError):
-    GtkLayerShell = None
 
 CSS = """
-* { font-family: "Inter", "SF Pro Display", "Cantarell", "Noto Sans", sans-serif; }
+* { font-family: "Inter", "Cantarell", "Noto Sans", sans-serif; }
 .cc-window, .cc-window > * { background-color: transparent; }
-/* The panel itself is almost clear: the blurred desktop is the background. */
+/* GNOME-style quick settings: one frosted sheet, pill toggles, slim sliders. */
 .cc-root { background-color: alpha(%(background)s, %(glass)s); border: 1px solid alpha(white, 0.10);
-           border-radius: 34px; padding: 18px; }
-.cc-top { font-family: "JetBrainsMono Nerd Font", "Inter", sans-serif; font-size: 12px; font-weight: 700; color: white; }
-.cc-date { font-size: 12px; color: alpha(white, 0.65); font-weight: 600; }
-.cc-time { font-size: 30px; font-weight: 300; color: alpha(white, 0.92); }
-.cc-iconbtn { font-family: "JetBrainsMono Nerd Font"; font-size: 20px; font-weight: 300; color: white; background-image: none; padding: 4px 6px;
-              background-color: transparent; border: none; box-shadow: none; text-shadow: none;
-              min-width: 32px; min-height: 32px; border-radius: 99px; padding: 0; }
-.cc-iconbtn label { color: white; }
-button.cc-iconbtn, button.cc-iconbtn:backdrop, button.cc-iconbtn:disabled, button.cc-iconbtn:active,
-button.cc-ctrl, button.cc-ctrl:backdrop, button.cc-ctrl:disabled, button.cc-ctrl:active {
-    background-image: none; background-color: transparent; border-color: transparent; box-shadow: none; }
-button.cc-iconbtn:hover, button.cc-ctrl:hover { background-color: alpha(white, 0.16); }
-button.cc-ctrl:disabled label { color: alpha(white, 0.35); }
-.cc-iconbtn:hover { background-color: alpha(white, 0.14); }
-/* Modules: frosted white, very round, like a phone control centre. */
-.cc-tile { background-color: alpha(white, 0.13); border: 1px solid alpha(white, 0.10); border-radius: 30px; padding: 12px; }
-.cc-tile:hover { background-color: alpha(white, 0.18); }
-.cc-tile.round { border-radius: 99px; padding: 0; }
-.cc-tile.pill { border-radius: 99px; padding: 8px 14px 8px 8px; }
-.cc-tile.disabled { opacity: 0.42; }
-.cc-orb { font-family: "JetBrainsMono Nerd Font"; font-size: 19px; min-width: 46px; min-height: 46px; border-radius: 99px;
-          background-color: alpha(white, 0.16); color: white; }
-.cc-orb.mini { font-size: 16px; min-width: 40px; min-height: 40px; }
-.cc-tile.round .cc-orb { background-color: transparent; font-size: 22px; min-width: 70px; min-height: 70px; }
-.cc-name { font-size: 13px; font-weight: 700; color: white; }
-.cc-sub { font-size: 11px; color: alpha(white, 0.65); }
-.cc-small { font-size: 10px; color: alpha(white, 0.7); }
+           border-radius: 28px; padding: 16px; }
+.cc-glyph { font-family: "JetBrainsMono Nerd Font"; }
+
+/* Header: battery chip on the left, round system buttons on the right. */
+.cc-chip { background-color: alpha(white, 0.08); border-radius: 99px; padding: 6px 12px;
+           font-size: 12px; font-weight: 700; color: white; }
+.cc-hbtn { font-family: "JetBrainsMono Nerd Font"; font-size: 16px; color: white; min-width: 38px; min-height: 38px;
+           border-radius: 99px; background-color: alpha(white, 0.08); }
+.cc-hbtn:hover, .cc-hbtn.hover { background-color: alpha(white, 0.18); }
+.cc-hbtn.danger { background-color: alpha(%(urgent)s, 0.85); color: white; }
+
+/* Sliders: icon, a slim bar with a knob, the value. */
+.cc-sicon { font-family: "JetBrainsMono Nerd Font"; font-size: 17px; color: white; min-width: 38px; min-height: 38px;
+            border-radius: 99px; background-color: alpha(white, 0.08); }
+.cc-pct { font-size: 11px; font-weight: 700; color: alpha(white, 0.7); min-width: 34px; }
+
+/* Toggles: two columns of pills; on = the accent colour. */
+.cc-pill { background-color: alpha(white, 0.10); border-radius: 99px; padding: 0 14px 0 6px; min-height: 52px; }
+.cc-pill:hover { background-color: alpha(white, 0.16); }
+.cc-pill .cc-picon { font-family: "JetBrainsMono Nerd Font"; font-size: 17px; color: white; min-width: 40px; min-height: 40px;
+                     border-radius: 99px; }
+.cc-pill .cc-name { font-size: 12px; font-weight: 700; color: white; }
+.cc-pill .cc-sub { font-size: 11px; color: alpha(white, 0.65); }
+.cc-pill.on { background-color: %(accent)s; }
+.cc-pill.on:hover { background-color: shade(%(accent)s, 1.08); }
+.cc-pill.on .cc-picon, .cc-pill.on .cc-name { color: %(on_accent)s; }
+.cc-pill.on .cc-sub { color: alpha(%(on_accent)s, 0.75); }
+.cc-pill.disabled { opacity: 0.4; }
+
+/* Media card. */
+.cc-card { background-color: alpha(white, 0.08); border-radius: 22px; padding: 10px 12px; }
+.cc-art { border-radius: 14px; }
+.cc-artph { font-family: "JetBrainsMono Nerd Font"; font-size: 22px; color: white; min-width: 52px; min-height: 52px;
+            border-radius: 14px; background-color: alpha(white, 0.10); }
 .cc-media { font-weight: 800; font-size: 13px; color: white; }
-.cc-art { border-radius: 12px; }
-.cc-ctrl { font-family: "JetBrainsMono Nerd Font"; font-size: 20px; background-image: none; background-color: transparent;
-           border: none; box-shadow: none; text-shadow: none; color: white; min-width: 36px; min-height: 36px;
-           border-radius: 99px; padding: 0; }
-.cc-ctrl label { color: white; }
-.cc-ctrl:hover { background-color: alpha(white, 0.16); }
-/* Tall sliders: the fill rises from the bottom, icon at the foot. */
-scale.cc-vslider { padding: 0; margin: 0; }
-scale.cc-vslider trough, scale.cc-vslider trough:backdrop, scale.cc-vslider trough:disabled {
-    background-image: none; background-color: alpha(white, 0.16); min-width: 76px; border-radius: 30px; border: none;
-    box-shadow: none; margin: 0; }
-scale.cc-vslider trough highlight, scale.cc-vslider trough highlight:disabled, scale.cc-vslider trough highlight:backdrop {
-    background-image: none; background-color: alpha(white, 0.92); border: none; border-radius: 30px; min-width: 76px; }
-scale.cc-vslider trough slider, scale.cc-vslider trough slider:hover, scale.cc-vslider trough slider:disabled,
-scale.cc-vslider trough slider:backdrop {
-    min-width: 0; min-height: 0; background-image: none; background-color: transparent; border: none;
-    box-shadow: none; margin: 0; padding: 0; opacity: 0; }
-.cc-tile.bare { background-color: transparent; border: none; padding: 0; }
-.cc-vicon { font-family: "JetBrainsMono Nerd Font"; font-size: 20px; color: %(background)s; }
-.cc-vicon.low { color: white; }
+.cc-sub { font-size: 11px; color: alpha(white, 0.65); }
+.cc-ctrl { font-family: "JetBrainsMono Nerd Font"; font-size: 18px; color: white; min-width: 34px; min-height: 34px;
+           border-radius: 99px; }
+.cc-ctrl:hover { background-color: alpha(white, 0.14); }
+.cc-ctrl.main { background-color: white; color: %(background)s; }
+.cc-card.disabled { opacity: 0.4; }
+
+/* Actions: a row of round buttons with labels. */
+.cc-act { font-family: "JetBrainsMono Nerd Font"; font-size: 18px; color: white; min-width: 50px; min-height: 50px;
+          border-radius: 99px; background-color: alpha(white, 0.10); }
+.cc-act:hover, .cc-act.hover { background-color: alpha(white, 0.18); }
+.cc-actname { font-size: 10px; color: alpha(white, 0.7); }
+.cc-act.disabled { opacity: 0.4; }
+
+.cc-sep { background-color: alpha(white, 0.08); min-height: 1px; }
 .cc-msg { font-size: 11px; color: alpha(white, 0.75); }
 """
 
-COLS = 4
-CELL = 76
+CELL = 76          # kept for callers: the panel is 5 cells wide
 
 
-class VFill(Gtk.DrawingArea):
-    """A phone-style tall slider: a rounded bar that fills from the bottom.
+class HFill(Gtk.DrawingArea):
+    """A GNOME-style slider: slim rounded track, accent fill, white knob.
 
-    Drawn with cairo so no toolkit theme can add knobs or borders. Click or
-    drag to set; `on_set(value)` runs when the button is released."""
+    Drawn with cairo so no toolkit theme can restyle it. Click or drag to set;
+    `on_set(value)` runs on release (and on each scroll step)."""
 
-    def __init__(self, on_set, enabled: bool = True) -> None:
+    KNOB = 9.0
+
+    def __init__(self, on_set, accent: Gdk.RGBA | None, enabled: bool = True) -> None:
         super().__init__()
         self.value = 0.0
         self.on_set = on_set
         self.enabled = enabled
-        self.set_vexpand(True)
+        self.accent = accent
+        self.dragging = False
+        self.set_size_request(-1, 30)
+        self.set_hexpand(True)
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
                         | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.SCROLL_MASK)
-        self.dragging = False
         self.connect("draw", self.on_draw)
         self.connect("button-press-event", self.on_press)
         self.connect("motion-notify-event", self.on_motion)
         self.connect("button-release-event", self.on_release)
         self.connect("scroll-event", self.on_scroll)
+        self.changed = None        # called while dragging (updates the % label)
 
     def set_value(self, v: float) -> None:
         if not self.dragging:
             self.value = max(0.0, min(100.0, v))
             self.queue_draw()
 
-    def _from_y(self, y: float) -> float:
-        h = max(1, self.get_allocated_height())
-        return max(0.0, min(100.0, 100.0 * (1 - y / h)))
+    def _from_x(self, x: float) -> float:
+        w = max(1.0, self.get_allocated_width() - 2 * self.KNOB)
+        return max(0.0, min(100.0, 100.0 * (x - self.KNOB) / w))
+
+    def _moved(self, v: float) -> None:
+        self.value = v
+        self.queue_draw()
+        if self.changed:
+            self.changed(v)
 
     def on_press(self, _w, e) -> bool:
         if self.enabled:
             self.dragging = True
-            self.value = self._from_y(e.y)
-            self.queue_draw()
+            self._moved(self._from_x(e.x))
         return True
 
     def on_motion(self, _w, e) -> bool:
         if self.dragging:
-            self.value = self._from_y(e.y)
-            self.queue_draw()
+            self._moved(self._from_x(e.x))
         return True
 
     def on_release(self, _w, _e) -> bool:
@@ -140,288 +148,309 @@ class VFill(Gtk.DrawingArea):
         return True
 
     def on_scroll(self, _w, e) -> bool:
-        if self.enabled and e.direction in (Gdk.ScrollDirection.UP, Gdk.ScrollDirection.DOWN):
-            self.value = max(0.0, min(100.0, self.value + (5 if e.direction == Gdk.ScrollDirection.UP else -5)))
-            self.queue_draw()
+        if self.enabled and e.direction in (Gdk.ScrollDirection.UP, Gdk.ScrollDirection.DOWN,
+                                            Gdk.ScrollDirection.RIGHT, Gdk.ScrollDirection.LEFT):
+            up = e.direction in (Gdk.ScrollDirection.UP, Gdk.ScrollDirection.RIGHT)
+            self._moved(max(0.0, min(100.0, self.value + (5 if up else -5))))
             self.on_set(self.value)
         return True
 
     def on_draw(self, _w, cr) -> bool:
         import math
         w, h = self.get_allocated_width(), self.get_allocated_height()
-        r = min(30.0, w / 2)
-
-        def rounded(x, y, ww, hh, rr):
-            cr.new_sub_path()
-            cr.arc(x + ww - rr, y + rr, rr, -math.pi / 2, 0)
-            cr.arc(x + ww - rr, y + hh - rr, rr, 0, math.pi / 2)
-            cr.arc(x + rr, y + hh - rr, rr, math.pi / 2, math.pi)
-            cr.arc(x + rr, y + rr, rr, math.pi, 3 * math.pi / 2)
-            cr.close_path()
-        rounded(0, 0, w, h, r)
+        k = self.KNOB
+        th = 6.0
+        x0, x1 = k, w - k
+        cr.set_line_cap(1)          # round
+        cr.set_line_width(th)
         cr.set_source_rgba(1, 1, 1, 0.16)
-        cr.fill_preserve()
-        cr.clip()
-        fill = h * self.value / 100.0
-        cr.rectangle(0, h - fill, w, fill)
-        cr.set_source_rgba(1, 1, 1, 0.92 if self.enabled else 0.35)
+        cr.move_to(x0, h / 2)
+        cr.line_to(x1, h / 2)
+        cr.stroke()
+        xv = x0 + (x1 - x0) * self.value / 100.0
+        a = self.accent
+        if self.enabled and a is not None:
+            cr.set_source_rgba(a.red, a.green, a.blue, 1)
+        else:
+            cr.set_source_rgba(1, 1, 1, 0.35)
+        if xv > x0:
+            cr.move_to(x0, h / 2)
+            cr.line_to(xv, h / 2)
+            cr.stroke()
+        cr.arc(xv, h / 2, k, 0, 2 * math.pi)
+        cr.set_source_rgba(1, 1, 1, 1 if self.enabled else 0.5)
         cr.fill()
         return False
-
 
 
 def load_css(glass: float = 0.72) -> None:
     pal = dict(cc.resolve_palette(cc.read_state())[0])
     pal["glass"] = "%.2f" % glass
-    # One class per "on" colour, e.g. .cc-orb.tint-0a84ff (Wi-Fi blue).
-    tints = "".join(".cc-orb.tint-%s, .cc-tile.round .cc-orb.tint-%s { background-color: %s; color: white; }\n"
-                    % (t.lstrip("#"), t.lstrip("#"), t)
-                    for t in sorted({c.tint for c in ctl.CONTROLS.values()}))
     prov = Gtk.CssProvider()
-    prov.load_from_data((CSS % pal + tints).encode())
+    prov.load_from_data((CSS % pal).encode())
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+
+
+def accent_rgba() -> Gdk.RGBA:
+    r = Gdk.RGBA()
+    r.parse(dict(cc.resolve_palette(cc.read_state())[0]).get("accent", "#7f9cf5"))
+    return r
 
 
 def glass_alpha() -> float:
     lvl = cc.read_state().get("glass", "acrylic")
     # The panel is mostly see-through (the compositor blurs behind it); this is its tint.
-    return {"off": 0.92, "subtle": 0.55, "acrylic": 0.38, "deep": 0.24}.get(lvl, 0.38)
+    return {"off": 0.92, "subtle": 0.62, "acrylic": 0.48, "deep": 0.34}.get(lvl, 0.48)
+
+
+def battery() -> tuple[str, str]:
+    """(glyph, "31%") of the first battery, or ("", "") on a desktop."""
+    base = "/sys/class/power_supply"
+    for b in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        cap = os.path.join(base, b, "capacity")
+        if b.startswith("BAT") and os.path.isfile(cap):
+            try:
+                pct = int(open(cap).read().strip())
+                status = open(os.path.join(base, b, "status")).read().strip()
+            except (OSError, ValueError):
+                continue
+            if status == "Charging":
+                g = "󰂄"
+            else:
+                g = "󰁺󰁻󰁼󰁽󰁾󰁿󰂀󰂁󰂂󰁹"[min(9, pct // 10)]
+            return g, "%d%%" % pct
+    return "", ""
 
 
 class Panel(Gtk.Box):
-    """The grid of controls. Also used, non-interactively, as the editor preview."""
+    """Quick settings. Also used, non-interactively, as the Settings preview.
+
+    The controls chosen in Settings → Control Centre are grouped by kind,
+    each group keeping the chosen order: sliders, toggles (a cluster card
+    contributes its members), the media card, then the action buttons."""
 
     def __init__(self, ids: list[str] | None = None, interactive: bool = True, on_message=None, cell: int = CELL) -> None:
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         self.get_style_context().add_class("cc-root")
         self.interactive = interactive
         self.on_message = on_message or (lambda _t: None)
         self.ids = ids if ids is not None else ctl.load_layout()
         self.cell = cell
+        self.set_size_request(cell * 5, -1)
         self.widgets: dict[str, dict] = {}
+        self.accent = accent_rgba()
         self.build()
 
+    # ── building ──────────────────────────────────────────────────────
     def build(self) -> None:
         for ch in self.get_children():
             self.remove(ch)
-        now = datetime.datetime.now()
-        # Top row: edit (+) on the left, real status and power on the right.
-        top = Gtk.Box(spacing=6)
-        plus = self.flat("+", "cc-iconbtn", lambda: (ctl.spawn("aether-settings", "controls"), self.get_toplevel().close()),
-                         "Edit Controls", self.interactive)
-        top.pack_start(plus, False, False, 0)
-        self.status = Gtk.Label(label="", xalign=1)
-        self.status.get_style_context().add_class("cc-top")
-        top.pack_start(self.status, True, True, 0)
-        pw = self.flat("󰐥", "cc-iconbtn", lambda: (ctl.spawn("aether-powermenu"), self.get_toplevel().close()),
-                       "Power menu", self.interactive)
-        top.pack_end(pw, False, False, 0)
-        self.pack_start(top, False, False, 0)
-        hv = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        d = Gtk.Label(label=now.strftime("%a %d %b"), xalign=0.5)
-        d.get_style_context().add_class("cc-date")
-        self.time = Gtk.Label(label=now.strftime("%H:%M"), xalign=0.5)
-        self.time.get_style_context().add_class("cc-time")
-        hv.pack_start(self.time, False, False, 0)
-        hv.pack_start(d, False, False, 0)
-        self.pack_start(hv, False, False, 4)
-
-        grid = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True, row_homogeneous=True,
-                        halign=Gtk.Align.CENTER)
-        occupied: set[tuple[int, int]] = set()
+        self.widgets = {}
+        sliders, toggles, media, actions = [], [], [], []
         for cid in self.ids:
             c = ctl.CONTROLS[cid]
-            w, h = {"small": (1, 1), "wide": (2, 1), "tall": (1, 2), "big": (2, 2)}[c.size]
-            pos = self.free_slot(occupied, w, h)
-            for dx in range(w):
-                for dy in range(h):
-                    occupied.add((pos[0] + dx, pos[1] + dy))
-            tile = self.tile(c)
-            if not (c.size == "small" and c.kind in ("toggle", "button")):
-                tile.set_size_request(self.cell * w + 12 * (w - 1), self.cell * h + 12 * (h - 1))
-            grid.attach(tile, pos[0], pos[1], w, h)
-        self.pack_start(grid, False, False, 0)
-        self.msg = Gtk.Label(label="", xalign=0)
+            if c.kind == "cluster":
+                self.widgets[cid] = {"box": None, "control": c}
+                toggles += [ctl.CONTROLS[m] for m in c.members if m not in self.ids]
+            elif c.kind == "slider":
+                sliders.append(c)
+            elif c.kind == "toggle":
+                toggles.append(c)
+            elif c.kind == "media":
+                media.append(c)
+            else:
+                actions.append(c)
+        seen: set[str] = set()
+        toggles = [t for t in toggles if not (t.cid in seen or seen.add(t.cid))]
+
+        self.pack_start(self.header(), False, False, 0)
+        if sliders:
+            sb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            for c in sliders:
+                sb.pack_start(self.slider(c), False, False, 0)
+            self.pack_start(sb, False, False, 0)
+        if toggles:
+            g = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True)
+            for i, c in enumerate(toggles):
+                g.attach(self.pill(c), i % 2, i // 2, 1, 1)
+            self.pack_start(g, False, False, 0)
+        for c in media:
+            self.pack_start(self.media(c), False, False, 0)
+        if actions:
+            sep = Gtk.Box()
+            sep.get_style_context().add_class("cc-sep")
+            self.pack_start(sep, False, False, 0)
+            per_row = 5
+            for start in range(0, len(actions), per_row):
+                row = Gtk.Box(spacing=0, homogeneous=True)
+                for c in actions[start:start + per_row]:
+                    row.pack_start(self.action(c), True, True, 0)
+                for _ in range(per_row - len(actions[start:start + per_row])):
+                    row.pack_start(Gtk.Box(), True, True, 0)
+                self.pack_start(row, False, False, 0)
+        self.msg = Gtk.Label(label="", xalign=0, wrap=True)
         self.msg.get_style_context().add_class("cc-msg")
         self.pack_start(self.msg, False, False, 0)
+        self.msg.set_no_show_all(True)     # only shown when an action fails
         self.show_all()
 
-    @staticmethod
-    def free_slot(occ: set, w: int, h: int) -> tuple[int, int]:
-        row = 0
-        while True:
-            for col in range(0, COLS - w + 1):
-                if all((col + dx, row + dy) not in occ for dx in range(w) for dy in range(h)):
-                    return col, row
-            row += 1
+    def _label(self, text: str, cls: str, xalign: float = 0.5, **kw) -> Gtk.Label:
+        lab = Gtk.Label(label=text, xalign=xalign, **kw)
+        for c in cls.split():
+            lab.get_style_context().add_class(c)
+        return lab
 
-    def flat(self, glyph: str, cls: str, cb, tooltip: str = "", enabled: bool = True) -> Gtk.EventBox:
-        """A themeless button: an event box around a glyph (toolkit themes can't add chrome)."""
+    def _press(self, widget: Gtk.Widget, cb, tooltip: str = "", enabled: bool = True) -> Gtk.EventBox:
+        """A themeless button: an event box (toolkit themes can't add chrome)."""
         ev = Gtk.EventBox()
-        lab = Gtk.Label(label=glyph)
-        lab.get_style_context().add_class(cls)
-        if not enabled:
-            lab.set_opacity(0.35)
-        ev.add(lab)
+        ev.add(widget)
         if tooltip:
             ev.set_tooltip_text(tooltip)
         if enabled:
             ev.connect("button-release-event", lambda *_a: cb())
-        ev.label = lab
+            ev.connect("enter-notify-event", lambda *_a: widget.get_style_context().add_class("hover"))
+            ev.connect("leave-notify-event", lambda *_a: widget.get_style_context().remove_class("hover"))
         return ev
 
-    def orb(self, glyph: str, mini: bool = False) -> Gtk.Label:
-        o = Gtk.Label(label=glyph, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
-        o.get_style_context().add_class("cc-orb")
-        if mini:
-            o.get_style_context().add_class("mini")
-        return o
+    def _close(self) -> None:
+        top = self.get_toplevel()
+        if hasattr(top, "dismiss"):
+            top.dismiss()
+        elif isinstance(top, Gtk.Window):
+            top.close()
 
-    def clickable(self, widget: Gtk.Widget, c: ctl.Control) -> Gtk.EventBox:
-        ev = Gtk.EventBox()
-        ev.add(widget)
-        if self.interactive and c.available():
-            ev.connect("button-release-event", lambda _w, _e, c=c: self.run(c))
-        ev.set_tooltip_text(c.name if c.available() else "%s — needs %s" % (c.name, ", ".join(c.needs)))
-        return ev
+    def header(self) -> Gtk.Box:
+        top = Gtk.Box(spacing=8)
+        g, pct = battery()
+        self.battery = self._label(("%s  %s" % (g, pct)) if pct else datetime.datetime.now().strftime("%a %d %b"),
+                                   "cc-chip cc-glyph")
+        top.pack_start(self.battery, False, False, 0)
+        self.clock = self._label(datetime.datetime.now().strftime("%H:%M"), "cc-chip")
+        top.pack_start(self.clock, False, False, 0)
+        on = self.interactive
+        for glyph, tip, cb, extra in (
+                ("󰐥", "Power menu", lambda: (ctl.spawn("aether-powermenu"), self._close()), "danger"),
+                ("󰌾", "Lock screen", lambda: (ctl.spawn("aether-lock"), self._close()), "nolock"),
+                ("󰒓", "Settings", lambda: (ctl.spawn("aether-settings"), self._close()), ""),
+                ("󰏫", "Edit controls", lambda: (ctl.spawn("aether-settings", "controls"), self._close()), "")):
+            if extra == "nolock":
+                if "lock" in self.ids:      # already in the action row
+                    continue
+                extra = ""
+            b = self._label(glyph, "cc-hbtn " + extra)
+            top.pack_end(self._press(b, cb, tip, on), False, False, 0)
+        return top
 
-    def tile(self, c: ctl.Control) -> Gtk.Widget:
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        box.get_style_context().add_class("cc-tile")
-        parts: dict = {"box": box, "control": c}
-        if c.kind != "cluster" and not c.available():
+    def slider(self, c: ctl.Control) -> Gtk.Box:
+        row = Gtk.Box(spacing=10)
+        icon = self._label(c.glyph, "cc-sicon")
+        row.pack_start(icon, False, False, 0)
+        enabled = self.interactive and c.available()
+        bar = HFill(lambda v, c=c: self.run(c, v), self.accent, enabled=enabled)
+        pct = self._label("", "cc-pct", xalign=1)
+        bar.changed = lambda v, pct=pct: pct.set_text("%d%%" % round(v))
+        row.pack_start(bar, True, True, 0)
+        row.pack_start(pct, False, False, 0)
+        row.set_tooltip_text(c.name if c.available() else "%s — needs %s" % (c.name, ", ".join(c.needs)))
+        if not c.available():
+            row.set_opacity(0.45)
+        self.widgets[c.cid] = {"box": None, "control": c, "scale": bar, "pct": pct}
+        return row
+
+    def pill(self, c: ctl.Control) -> Gtk.EventBox:
+        box = Gtk.Box(spacing=8)
+        box.get_style_context().add_class("cc-pill")
+        if not c.available():
             box.get_style_context().add_class("disabled")
-        if c.kind == "cluster":
-            # One card holding four round toggles (airplane, power, Wi-Fi, Bluetooth).
-            g = Gtk.Grid(row_spacing=10, column_spacing=10, row_homogeneous=True, column_homogeneous=True,
-                         halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, vexpand=True)
-            parts["members"] = {}
-            for i, mid in enumerate(c.members):
-                m = ctl.CONTROLS[mid]
-                o = self.orb(m.glyph)
-                o.set_size_request(54, 54)
-                ev = self.clickable(o, m)
-                if not m.available():
-                    o.set_opacity(0.4)
-                g.attach(ev, i % 2, i // 2, 1, 1)
-                parts["members"][mid] = o
-            box.pack_start(g, True, True, 0)
-            self.widgets[c.cid] = parts
-            for mid in c.members:   # members also refresh their own state
-                self.widgets[mid] = {"box": None, "control": ctl.CONTROLS[mid], "orb": parts["members"][mid]}
-            return box
-        if c.kind == "slider":
-            ov = Gtk.Overlay()
-            vf = VFill(lambda v, c=c: self.run(c, v), enabled=self.interactive and c.available())
-            vf.set_size_request(self.cell, self.cell * 2 + 12)
-            ov.add(vf)
-            icon = Gtk.Label(label=c.glyph, valign=Gtk.Align.END, halign=Gtk.Align.CENTER, margin_bottom=14)
-            icon.get_style_context().add_class("cc-vicon")
-            ov.add_overlay(icon)
-            ov.set_overlay_pass_through(icon, True)
-            box.get_style_context().add_class("bare")
-            box.pack_start(ov, True, True, 0)
-            parts.update(scale=vf, vicon=icon)
-            box.set_tooltip_text(c.name)
-            self.widgets[c.cid] = parts
-            return box
-        if c.kind == "media":
-            top = Gtk.Box(spacing=10)
-            parts["art"] = Gtk.Image()
-            parts["art"].get_style_context().add_class("cc-art")
-            parts["orb"] = self.orb(c.glyph, mini=True)
-            top.pack_start(parts["orb"], False, False, 0)
-            top.pack_start(parts["art"], False, False, 0)
-            box.pack_start(top, False, False, 0)
-            parts["title"] = Gtk.Label(label="", xalign=0, ellipsize=3, max_width_chars=12, width_chars=12)
-            parts["title"].get_style_context().add_class("cc-media")
-            parts["sub"] = Gtk.Label(label="", xalign=0, ellipsize=3, max_width_chars=14, width_chars=14)
-            parts["sub"].get_style_context().add_class("cc-sub")
-            box.pack_start(parts["title"], False, False, 0)
-            box.pack_start(parts["sub"], False, False, 0)
-            row = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER)
-            for g, what in (("󰒮", "previous"), ("󰐊", "play-pause"), ("󰒭", "next")):
-                b = self.flat(g, "cc-ctrl", lambda w=what, c=c: self.run(c, w), "", self.interactive and c.available())
-                if what == "play-pause":
-                    parts["play"] = b.label
-                row.pack_start(b, False, False, 0)
-            box.pack_end(row, False, False, 0)
-            self.widgets[c.cid] = parts
-            return box
-        if c.size == "wide":   # a pill: orb + name + state, like "Focus"
-            box.get_style_context().add_class("pill")
-            hb = Gtk.Box(spacing=10, valign=Gtk.Align.CENTER, vexpand=True)
-            parts["orb"] = self.orb(c.glyph, mini=True)
-            hb.pack_start(parts["orb"], False, False, 0)
-            tv = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
-            n = Gtk.Label(label=c.name, xalign=0)
-            n.get_style_context().add_class("cc-name")
-            parts["sub"] = Gtk.Label(label="", xalign=0, ellipsize=3, max_width_chars=14)
-            parts["sub"].get_style_context().add_class("cc-sub")
-            tv.pack_start(n, False, False, 0)
-            tv.pack_start(parts["sub"], False, False, 0)
-            hb.pack_start(tv, True, True, 0)
-            box.pack_start(hb, True, True, 0)
-        else:                  # a round button: a true circle centred in its cell
-            box.get_style_context().add_class("round")
-            box.set_size_request(self.cell, self.cell)
-            box.set_halign(Gtk.Align.CENTER)
-            box.set_valign(Gtk.Align.CENTER)
-            parts["orb"] = self.orb(c.glyph)
-            parts["orb"].set_vexpand(True)
-            box.pack_start(parts["orb"], True, True, 0)
-        self.widgets[c.cid] = parts
-        return self.clickable(box, c)
+        icon = self._label(c.glyph, "cc-picon")
+        box.pack_start(icon, False, False, 0)
+        tv = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        tv.pack_start(self._label(c.name, "cc-name", xalign=0, ellipsize=3), False, False, 0)
+        sub = self._label("Not installed" if not c.available() else "", "cc-sub", xalign=0, ellipsize=3)
+        tv.pack_start(sub, False, False, 0)
+        box.pack_start(tv, True, True, 0)
+        self.widgets[c.cid] = {"box": box, "control": c, "pill": box, "sub": sub}
+        tip = c.name if c.available() else "%s — needs %s" % (c.name, ", ".join(c.needs))
+        return self._press(box, lambda c=c: self.run(c), tip, self.interactive and c.available())
+
+    def media(self, c: ctl.Control) -> Gtk.Box:
+        card = Gtk.Box(spacing=12)
+        card.get_style_context().add_class("cc-card")
+        if not c.available():
+            card.get_style_context().add_class("disabled")
+        art = Gtk.Image()
+        art.get_style_context().add_class("cc-art")
+        ph = self._label(c.glyph, "cc-artph")
+        card.pack_start(ph, False, False, 0)
+        card.pack_start(art, False, False, 0)
+        tv = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        title = self._label("Nothing playing", "cc-media", xalign=0, ellipsize=3, max_width_chars=16)
+        artist = self._label("", "cc-sub", xalign=0, ellipsize=3, max_width_chars=18)
+        tv.pack_start(title, False, False, 0)
+        tv.pack_start(artist, False, False, 0)
+        card.pack_start(tv, True, True, 0)
+        en = self.interactive and c.available()
+        play = None
+        for g, what in (("󰒮", "previous"), ("󰐊", "play-pause"), ("󰒭", "next")):
+            lab = self._label(g, "cc-ctrl" + (" main" if what == "play-pause" else ""))
+            lab.set_valign(Gtk.Align.CENTER)
+            if what == "play-pause":
+                play = lab
+            card.pack_start(self._press(lab, lambda w=what, c=c: self.run(c, w), "", en), False, False, 0)
+        self.widgets[c.cid] = {"box": card, "control": c, "title": title, "sub": artist, "play": play,
+                               "art": art, "orb": ph}
+        return card
+
+    def action(self, c: ctl.Control) -> Gtk.Box:
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        b = self._label(c.glyph, "cc-act")
+        b.set_halign(Gtk.Align.CENTER)
+        if not c.available():
+            b.get_style_context().add_class("disabled")
+        tip = c.name if c.available() else "%s — needs %s" % (c.name, ", ".join(c.needs))
+        v.pack_start(self._press(b, lambda c=c: self.run(c), tip, self.interactive and c.available()), False, False, 0)
+        short = {"record": "Record", "lock": "Lock", "mixer": "Mixer", "notifications": "Alerts"}.get(c.cid, c.name.split()[0])
+        v.pack_start(self._label(short, "cc-actname", ellipsize=3), False, False, 0)
+        self.widgets[c.cid] = {"box": None, "control": c}
+        return v
 
     # ── state ─────────────────────────────────────────────────────────
     def refresh(self) -> bool:
         def work() -> None:
             states = {cid: (p["control"].state() if p["control"].available() else {"disabled": True, "label": "Not installed"})
-                      for cid, p in self.widgets.items() if p["control"].kind != "cluster"}
+                      for cid, p in list(self.widgets.items()) if p["control"].kind not in ("cluster", "button")}
             GLib.idle_add(self.apply_states, states)
         threading.Thread(target=work, daemon=True).start()
-        self.time.set_text(datetime.datetime.now().strftime("%H:%M"))
+        now = datetime.datetime.now()
+        self.clock.set_text(now.strftime("%H:%M"))
+        g, pct = battery()
+        if pct:
+            self.battery.set_text("%s  %s" % (g, pct))
         return True
 
     def apply_states(self, states: dict) -> bool:
         for cid, st in states.items():
             p = self.widgets.get(cid)
-            if not p or p["control"].kind == "cluster":
+            if not p:
                 continue
             c = p["control"]
-            if p.get("box") is not None:
-                ctx = p["box"].get_style_context()
+            if "pill" in p:
+                ctx = p["pill"].get_style_context()
+                (ctx.add_class if st.get("on") else ctx.remove_class)("on")
                 (ctx.add_class if st.get("disabled") else ctx.remove_class)("disabled")
-            orb = p.get("orb")
-            if orb is not None and c.kind == "toggle":
-                # On: the control's own colour, like a phone control centre.
-                octx = orb.get_style_context()
-                cls = "tint-" + c.tint.lstrip("#")
-                (octx.add_class if st.get("on") else octx.remove_class)(cls)
-            if "scale" in p and "value" in st:
-                p["scale"].set_value(st["value"])
-                p["vicon"].get_style_context().remove_class("low") if st["value"] > 18 else \
-                    p["vicon"].get_style_context().add_class("low")
-                p["scale"].set_tooltip_text("%s: %s" % (c.name, st.get("label") or ("Muted" if st.get("muted") else "%d%%" % st["value"])))
+                p["sub"].set_text(st.get("label", ""))
+            elif "scale" in p:
+                if "value" in st:
+                    p["scale"].set_value(st["value"])
+                    p["pct"].set_text("Muted" if st.get("muted") else "%d%%" % st["value"])
+                p["scale"].set_tooltip_text("%s: %s" % (c.name, st.get("label") or p["pct"].get_text()))
             elif "title" in p:
                 p["title"].set_text(st.get("title") or st.get("label") or "Nothing playing")
                 p["sub"].set_text(st.get("artist", ""))
-                if "play" in p:
+                if p.get("play") is not None:
                     p["play"].set_label("󰏤" if st.get("playing") else "󰐊")
                 self._set_art(p, st.get("art", ""))
-            elif "sub" in p:
-                p["sub"].set_text(st.get("label", ""))
-        if hasattr(self, "status"):
-            self.status.set_text(self._status_line(states))
         return False
-
-    @staticmethod
-    def _rgba(hexcol):
-        if not hexcol:
-            return None
-        r = Gdk.RGBA()
-        r.parse(hexcol)
-        return r
 
     def _set_art(self, p: dict, url: str) -> None:
         path = url[7:] if url.startswith("file://") else ""
@@ -431,7 +460,7 @@ class Panel(Gtk.Box):
         if path and os.path.isfile(path):
             try:
                 from gi.repository import GdkPixbuf
-                p["art"].set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 48, 48, True))
+                p["art"].set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 52, 52, True))
                 p["art"].show()
                 p["orb"].hide()
                 return
@@ -440,58 +469,30 @@ class Panel(Gtk.Box):
         p["art"].hide()
         p["orb"].show()
 
-    @staticmethod
-    def _status_line(states: dict) -> str:
-        parts = []
-        w = states.get("wifi", {})
-        if not w.get("disabled"):
-            parts.append("󰖩" if w.get("on") else "󰖪")
-        for b in sorted(os.listdir("/sys/class/power_supply")) if os.path.isdir("/sys/class/power_supply") else []:
-            cap = os.path.join("/sys/class/power_supply", b, "capacity")
-            if b.startswith("BAT") and os.path.isfile(cap):
-                parts.append("%s%%" % open(cap).read().strip())
-                break
-        return "   ".join(parts)
-
     def run(self, c: ctl.Control, *args) -> None:
         def work() -> None:
             rc, out = c.act(*args)
-            GLib.idle_add(self.msg.set_text, "" if rc == 0 else "%s: %s" % (c.name, (out.splitlines() or ["failed"])[-1][:80]))
+            text = "" if rc == 0 else "%s: %s" % (c.name, (out.splitlines() or ["failed"])[-1][:80])
+            GLib.idle_add(lambda: (self.msg.set_text(text), self.msg.set_visible(bool(text)), False)[-1])
             GLib.timeout_add(350, self.refresh)
         threading.Thread(target=work, daemon=True).start()
 
 
-class Window(Gtk.Window):
-    def __init__(self) -> None:
-        super().__init__(title="Control Centre")
-        self.set_wmclass("aether-control", "AetherOS Control Centre")
-        self.get_style_context().add_class("cc-window")
-        screen = self.get_screen()
-        if screen.get_rgba_visual():
-            self.set_visual(screen.get_rgba_visual())
-        self.set_app_paintable(True)
-        self.set_decorated(False)
-        if GtkLayerShell and GtkLayerShell.is_supported():
-            GtkLayerShell.init_for_window(self)
-            GtkLayerShell.set_namespace(self, "aether-control")
-            GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
-            GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, True)
-            GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.RIGHT, True)
-            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, 46)
-            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, 12)
-            GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
-        load_css(glass_alpha())
-        self.panel = Panel()
-        self.add(self.panel)
-        self.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and self.close())
-        self.connect("focus-out-event", lambda *_a: GLib.timeout_add(150, self.close_if_unfocused))
-        self.panel.refresh()
-        GLib.timeout_add_seconds(2, self.panel.refresh)
+class Window(PopupWindow):
+    """Top-right under the bar; any click outside it closes it (animated)."""
 
-    def close_if_unfocused(self) -> bool:
-        if not self.is_active():
-            self.close()
-        return False
+    def __init__(self) -> None:
+        load_css(glass_alpha())
+        self.panel_widget = Panel()
+        super().__init__("Control Centre", "aether-control", self.panel_widget, "cc-window",
+                         edge="top", align="end", margin=10, side=10)
+        self.panel_widget.refresh()
+        GLib.timeout_add_seconds(2, self._refresh)
+
+    def _refresh(self) -> bool:
+        if self._closing:
+            return False
+        return self.panel_widget.refresh()
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -15,5 +15,5 @@ comp_rofi_validate() {
         # rofi exits 0 even for a broken theme; its warning is the signal.
         [ "$(rofi -theme "$t" -dump-theme 2>&1 >/dev/null | grep -ci 'failed to parse\|error')" -gt 0 ] && bad+=" $(basename "$t")"
     done
-    [ -z "$bad" ] && v_pass rofi "every theme parses" || v_fail rofi "themes that don't parse:$bad"
+    if [ -z "$bad" ]; then v_pass rofi "every theme parses"; else v_fail rofi "themes that don't parse:$bad"; fi
 }

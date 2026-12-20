@@ -1,0 +1,31 @@
+# AetherOS — Ghostty (the default terminal; Settings → Terminal can change it).
+# Colours follow your wallpaper/look: `aether theme apply` writes the file below.
+config-file = ?~/.config/aether-shell/terminal/ghostty-theme
+
+font-family = JetBrainsMono Nerd Font
+font-family = JetBrains Mono
+font-size = 11.5
+
+# Room around the text, so the prompt never touches the window edge.
+window-padding-x = 14
+window-padding-y = 10
+window-padding-balance = true
+window-padding-color = extend
+
+background-opacity = 0.9
+background-blur = true
+window-decoration = none
+gtk-titlebar = false
+confirm-close-surface = false
+
+cursor-style = bar
+cursor-style-blink = true
+mouse-hide-while-typing = true
+copy-on-select = clipboard
+scrollback-limit = 10000000
+
+# Open in your home folder and let zsh report the current directory.
+working-directory = home
+window-inherit-working-directory = true
+shell-integration = zsh
+shell-integration-features = cursor,sudo,title

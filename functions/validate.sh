@@ -34,7 +34,7 @@ v_need() {
 v_link() {
     local p="$2"
     if [ -L "$p" ] && [ -e "$p" ]; then
-        [[ "$(readlink -f "$p")" == "$REPO_DIR"/* ]] && v_pass "$1" "${p/#$HOME/\~} deployed" || v_pass "$1" "${p/#$HOME/\~} is yours (kept)"
+        if [[ "$(readlink -f "$p")" == "$REPO_DIR"/* ]]; then v_pass "$1" "${p/#$HOME/\~} deployed"; else v_pass "$1" "${p/#$HOME/\~} is yours (kept)"; fi
     elif [ -L "$p" ]; then v_fail "$1" "${p/#$HOME/\~} is a broken symlink"
     elif [ -e "$p" ]; then v_warn "$1" "${p/#$HOME/\~} exists but is not AetherOS's"
     else v_fail "$1" "${p/#$HOME/\~} is missing"; fi
@@ -46,7 +46,7 @@ v_broken_links() {
     while IFS= read -r rel; do
         [ -L "$HOME/$rel" ] && [ ! -e "$HOME/$rel" ] && broken+=" ~/$rel"
     done < <(aether_targets_rel)
-    [ -z "$broken" ] && v_pass system "no broken symlinks at the managed paths" || v_fail system "broken symlinks:$broken (run: aether repair)"
+    if [ -z "$broken" ]; then v_pass system "no broken symlinks at the managed paths"; else v_fail system "broken symlinks:$broken (run: aether repair)"; fi
 }
 
 # Programs started twice: by two exec-once lines, by exec-once and an enabled
@@ -65,7 +65,7 @@ v_duplicate_startup() {
     dups="$(sort <<< "$lines" | uniq -d | awk 'NF' | paste -sd ';' - | sed 's/;/ ; /g')"
     # The program names, for the service check below.
     cmds="$(sed -E 's/^(env [^ ]+ )+//; s/^([A-Za-z_]+=[^ ]+ )+//' <<< "$lines" | awk '{print $1}' | sed 's|.*/||')"
-    [ -z "${dups// }" ] && v_pass system "no program is started twice by exec-once" || v_warn system "started by more than one exec-once: $dups"
+    if [ -z "${dups// }" ]; then v_pass system "no program is started twice by exec-once"; else v_warn system "started by more than one exec-once: $dups"; fi
     local unit prog
     for unit in waybar swaync hypridle; do
         systemctl --user is-enabled "$unit.service" >/dev/null 2>&1 || continue
@@ -90,7 +90,12 @@ v_duplicate_startup() {
 validate_all() {
     V_RESULTS=""; V_FAILS=0; V_WARNS=0
     local id fn
+    local miss
     for id in $COMPONENTS; do
+        # Compulsory packages first: a module without them can't work.
+        miss="$(comp_missing "$id" | tr '\n' ' ')"; miss="${miss% }"
+        if [ -n "$miss" ]; then v_fail "$id" "needs package(s): $miss — sudo dnf install $miss"
+        else v_pass "$id" "required packages installed"; fi
         fn="$(comp_fn "$id" validate)"
         # A check that breaks is reported, never fatal: the other checks still run.
         [ -z "$fn" ] || "$fn" || v_warn "$id" "a check could not finish (exit $?)"
@@ -98,7 +103,7 @@ validate_all() {
     v_broken_links || true
     v_duplicate_startup || true
     if command -v python3 >/dev/null 2>&1; then
-        aether config validate >/dev/null 2>&1 && v_pass system "AetherOS settings validate" || v_warn system "settings problems: run aether config validate"
+        if aether config validate >/dev/null 2>&1; then v_pass system "AetherOS settings validate"; else v_warn system "settings problems: run aether config validate"; fi
     fi
     return 0
 }

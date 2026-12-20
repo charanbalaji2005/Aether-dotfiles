@@ -1,23 +1,63 @@
-/* AetherOS classic — wallpaper gallery: a wide glass panel with a title,
-   search, a hint line and a grid of large previews (favourites first). */
+/* AetherOS classic — wallpaper gallery: a carousel. One row of tall cards
+   across the screen; the selected card is framed in the accent colour and the
+   row scrolls continuously around it (aether-wall passes -scroll-method 1).
+   Title and search on top, key hints underneath. */
 @import "base.rasi"
-window { width: 1180px; border-radius: 24px; }
-mainbox { padding: 18px; spacing: 12px; children: [ box-header, message, listview ]; }
-box-header { orientation: horizontal; spacing: 12px; children: [ textbox-title, inputbar ]; expand: false; }
+window {
+    width: 92%;
+    border-radius: 28px;
+    border: 1px;
+    border-color: @border-c;
+}
+mainbox { padding: 22px 26px 18px 26px; spacing: 18px; children: [ box-header, listview, message ]; }
+
+box-header { orientation: horizontal; spacing: 14px; expand: false; children: [ textbox-title, dummy, inputbar ]; }
 textbox-title {
     expand: false;
-    content: "󰸉  Wallpaper gallery";
-    font: "JetBrainsMono Nerd Font Bold 13";
+    content: "󰸉  Wallpapers";
+    font: "JetBrainsMono Nerd Font Bold 14";
     text-color: @accent;
     vertical-align: 0.5;
-    padding: 8px 6px;
+    padding: 6px 4px;
 }
-inputbar { children: [ entry ]; }
-entry { placeholder: "Search wallpapers…"; }
-message { padding: 6px 12px; }
-textbox { font: "JetBrainsMono Nerd Font 9"; }
-listview { columns: 5; lines: 2; spacing: 12px; flow: horizontal; fixed-columns: true; scrollbar: false; }
-element { orientation: vertical; padding: 8px; spacing: 6px; border-radius: 16px; }
-element selected.normal { background-color: @bg-sel; text-color: @fg; border: 2px; border-color: @accent; }
-element-icon { size: 196px; border-radius: 12px; horizontal-align: 0.5; }
-element-text { horizontal-align: 0.5; font: "JetBrainsMono Nerd Font 9"; }
+dummy { expand: true; }
+inputbar {
+    expand: false;
+    width: 340px;
+    border-radius: 99px;
+    padding: 9px 18px;
+    children: [ textbox-search, entry ];
+}
+textbox-search { expand: false; content: "  "; text-color: @fg-muted; vertical-align: 0.5; }
+entry { placeholder: "Search"; vertical-align: 0.5; }
+
+listview {
+    columns: 7;
+    lines: 1;
+    flow: horizontal;
+    fixed-columns: true;
+    fixed-height: true;
+    dynamic: false;
+    spacing: 16px;
+    scrollbar: false;
+    cycle: true;
+}
+element {
+    orientation: vertical;
+    padding: 7px 7px 10px 7px;
+    spacing: 10px;
+    border-radius: 22px;
+    background-color: @bg-alt;
+    border: 0px;
+}
+element normal.normal, element alternate.normal { background-color: @bg-alt; text-color: @fg-dim; }
+element selected.normal { background-color: @accent; text-color: @on-accent; }
+element-icon { size: 330px; border-radius: 16px; horizontal-align: 0.5; }
+element-text {
+    horizontal-align: 0.5;
+    font: "JetBrainsMono Nerd Font Bold 9";
+    padding: 0 6px;
+}
+
+message { background-color: transparent; padding: 0; }
+textbox { horizontal-align: 0.5; font: "JetBrainsMono Nerd Font 9"; text-color: @fg-muted; markup: true; }

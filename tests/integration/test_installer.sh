@@ -60,7 +60,7 @@ grep -q "backup (already done" <<< "$out" || fail "interrupted install did not r
 echo "PASS: interrupted install resumes from saved progress"
 
 "$REPO_DIR/install.sh" --rollback --yes >/dev/null </dev/null || fail "--rollback failed"
-[ -d "$HOME/.config/kitty" ] && [ ! -L "$HOME/.config/kitty" ] || fail "kitty config not restored as a real directory"
+if [ ! -d "$HOME/.config/kitty" ] || [ -L "$HOME/.config/kitty" ]; then fail "kitty config not restored as a real directory"; fi
 [ "$(cat "$HOME/.config/kitty/kitty.conf")" = "my kitty" ] || fail "restored kitty.conf content differs"
 [ "$(cat "$HOME/.zshrc")" = "my own zshrc" ] || fail "rollback touched ~/.zshrc"
 [ "$(cat "$HOME/.config/waybar/config" 2>/dev/null)" = '{"my": "bar"}' ] || fail "rollback didn't restore the original waybar config"
@@ -110,7 +110,7 @@ HOME="$P" XDG_CONFIG_HOME="$P/.config" XDG_STATE_HOME="$P/.local/state" XDG_CACH
     "$REPO_DIR/install.sh" --install --no-packages --components hyprland,terminal >/dev/null </dev/null || fail "partial --install failed"
 [ "$(readlink "$P/.config/kitty")" = "$REPO_DIR/config/kitty" ] || fail "selected component (terminal) not deployed"
 [ "$(readlink "$P/.config/hypr")" = "$REPO_DIR/config/hypr" ] || fail "selected component (hyprland) not deployed"
-[ "$(cat "$P/.config/waybar/config")" = '{"mine": 1}' ] && [ ! -L "$P/.config/waybar" ] || fail "an unselected component's config was replaced"
+if [ "$(cat "$P/.config/waybar/config")" != '{"mine": 1}' ] || [ -L "$P/.config/waybar" ]; then fail "an unselected component's config was replaced"; fi
 [ -x "$P/.local/bin/aether" ] || fail "AetherOS commands not deployed with a partial install"
 [ "$(cat "$P/.config/aether-shell/components")" = "hyprland terminal" ] || fail "component selection not saved"
 [ -f "$P/.config/aether-shell/hypr/user.conf" ] || fail "user.conf (sourced by hyprland.conf) not created"

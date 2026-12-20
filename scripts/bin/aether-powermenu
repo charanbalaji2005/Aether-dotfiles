@@ -26,8 +26,8 @@ run_action() {
         logout) in_hyprland && hyprctl dispatch exit >/dev/null ;;
         suspend) lock; sleep 1; systemctl suspend ;;
         hibernate)
-            if have busctl && ! busctl call org.freedesktop.login1 /org/freedesktop/login1 \
-                    org.freedesktop.login1.Manager CanHibernate 2>/dev/null | grep -q '"yes"'; then
+            if have busctl && ! grep -q '"yes"' < <(busctl call org.freedesktop.login1 /org/freedesktop/login1 \
+                    org.freedesktop.login1.Manager CanHibernate 2>/dev/null); then
                 notify "Hibernate unavailable" "This system has no hibernation resume target (swap/zram)." dialog-warning -u critical
                 return 1
             fi

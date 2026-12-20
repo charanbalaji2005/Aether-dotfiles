@@ -194,9 +194,9 @@ CONTROLS: dict[str, Control] = {c.cid: c for c in [
             lambda: (spawn("aether-settings"), (0, ""))[1]),
 ]}
 
-# Arranged like a phone control centre: a connectivity card and the player on
-# top, two small toggles beside tall brightness/volume sliders, the Focus pill,
-# then a row of round buttons.
+# The quick settings panel groups these by kind, keeping this order within
+# each group: sliders, toggles (the connectivity card adds its members), the
+# player, then the row of action buttons.
 DEFAULT_LAYOUT = ["connectivity", "music", "nightlight", "darkmode", "brightness", "volume", "dnd",
                   "lock", "screenshot", "calculator", "record"]
 

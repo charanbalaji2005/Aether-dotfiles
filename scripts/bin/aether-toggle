@@ -21,7 +21,7 @@ status() {
         dnd) [ "$(swaync-client --get-dnd 2>/dev/null || echo false)" = true ] && echo on || echo off ;;
         idle) pgrep -x hypridle >/dev/null 2>&1 && echo off || echo on ;;
         airplane)
-            if have rfkill && [ -n "$(rfkill -rno SOFT 2>/dev/null)" ] && ! rfkill -rno SOFT 2>/dev/null | grep -q unblocked; then echo on; else echo off; fi ;;
+            if have rfkill && [ -n "$(rfkill -rno SOFT 2>/dev/null)" ] && ! grep -q unblocked < <(rfkill -rno SOFT 2>/dev/null); then echo on; else echo off; fi ;;
         *) echo "unknown toggle: $1" >&2; return 2 ;;
     esac
 }

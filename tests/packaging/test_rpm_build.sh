@@ -23,10 +23,10 @@ rpmbuild --define "_topdir $T" $nodeps -ba "$T/SPECS/aetheros-dotfiles.spec" > "
 rpm_file="$(ls "$T"/RPMS/noarch/*.rpm)"
 echo "PASS: rpmbuild produced $(basename "$rpm_file")${nodeps:+ (build-deps not checked: non-RPM host)}"
 # Quickshell is optional (classic is the default interface): Suggests, not Requires.
-rpm -qp --suggests "$rpm_file" | grep -q '^quickshell >= 0.2.0$' || fail "missing Suggests: quickshell >= 0.2.0"
-rpm -qpR "$rpm_file" | grep -q '^quickshell' && fail "quickshell must not be a hard Requires"
+grep -q '^quickshell >= 0.2.0$' < <(rpm -qp --suggests "$rpm_file") || fail "missing Suggests: quickshell >= 0.2.0"
+if grep -q '^quickshell' < <(rpm -qpR "$rpm_file"); then fail "quickshell must not be a hard Requires"; fi
 [ "$(rpm -qpl "$rpm_file" | grep -c -E '/tests/|/packaging/')" -eq 0 ] || fail "development files shipped"
-rpm -qplv "$rpm_file" | grep -E '/usr/share/aetheros-dotfiles/scripts/setup-symlinks.sh$' | grep -q '^-rwxr-xr-x' || fail "entry point not executable"
+grep -q '^-rwxr-xr-x' < <(rpm -qplv "$rpm_file" | grep -E '/usr/share/aetheros-dotfiles/scripts/setup-symlinks.sh$') || fail "entry point not executable"
 echo "PASS: requires, contents and modes as expected"
 if command -v rpmlint >/dev/null 2>&1; then
     errors="$(rpmlint "$rpm_file" 2>&1 | grep -E ': E: ' | grep -vE 'no-group-tag|no-packager-tag|no-signature|invalid-license|spelling-error' || true)"

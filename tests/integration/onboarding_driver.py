@@ -35,8 +35,11 @@ while time.time() < deadline:
         out.write(data); out.flush(); buf += data
     text = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", buf).decode("utf-8", "replace")
     # yes/no questions that may or may not appear: answer "n"
-    if re.search(r"\[y/N\] $", text) or re.search(r"(Bluetooth|Icon font|Your ~/.zshrc)[\s\S]*\[Y/n\] $", text):
+    if re.search(r"\[y/N\] $", text) or re.search(r"(Bluetooth|Icon font|Your ~/.zshrc|Zephyr Terminal)[\s\S]*\[Y/n\] $", text):
         send("n\n"); buf = b""; continue
+    # The package-set menu (Select all / Custom): take the first choice.
+    if re.search(r"Package set[\s\S]*Choose 1-\d+ \(q to cancel\): $", text):
+        send("1\n"); buf = b""; continue
     while step < len(script):
         pat, reply = script[step]
         m = re.search(pat, text)

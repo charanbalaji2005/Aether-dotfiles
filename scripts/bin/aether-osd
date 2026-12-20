@@ -88,7 +88,7 @@ bright() {  # bright DEVICE-CLASS up|down|get
     need brightnessctl brightnessctl
     local cls="$1" dev=() pct
     if [ "$cls" = kbd ]; then
-        local d; d="$(brightnessctl -l -c leds -m 2>/dev/null | cut -d, -f1 | grep -m1 -i kbd || true)"
+        local d; d="$(brightnessctl -l -c leds -m 2>/dev/null | cut -d, -f1 | grep -i kbd | sed -n 1p || true)"
         [ -n "$d" ] || { notify "Keyboard backlight" "No keyboard backlight found" input-keyboard -e; return 0; }
         dev=(-d "$d")
     else

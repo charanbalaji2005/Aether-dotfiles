@@ -209,6 +209,12 @@ def main(argv):
                     print("    " + c)
             for e in errors[:15]:
                 print("    ! " + e)
+            if not checks:
+                # Nothing ran (Qt failed to start, a missing library, a QML
+                # load error): show what the process printed and how it ended.
+                print("    exit status %d; last output:" % proc.returncode)
+                for l in out.splitlines()[-25:]:
+                    print("    | " + l)
             if bad:
                 failed += 1
     print("%d test file(s), %d failed" % (len(tests), failed))

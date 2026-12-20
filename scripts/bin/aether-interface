@@ -86,7 +86,7 @@ source = ~/.config/hypr/interfaces/$to.conf
     echo "Interface: $to"
     if [ "$reload" -eq 1 ] && in_hyprland && [ "$from" != "$to" ]; then
         if [ "$to" = classic ]; then
-            user_systemd && systemctl --user stop "${AETHER_UNITS[@]}" aether-shell-safe.service 2>/dev/null || true
+            if user_systemd; then systemctl --user stop "${AETHER_UNITS[@]}" aether-shell-safe.service 2>/dev/null || true; fi
             pkill -f 'qs -c aether-shell' 2>/dev/null || true
             hyprctl reload >/dev/null
             aether-classic-start

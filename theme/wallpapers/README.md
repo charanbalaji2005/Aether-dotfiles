@@ -20,3 +20,14 @@ aether wallpaper current        # Print currently active wallpaper path
 
 ## Adding Wallpapers
 Drop your own wallpapers (`.png`, `.jpg`, `.jpeg`, `.webp`, `.jxl`) into `theme/wallpapers/` or `~/.config/aether-shell/wallpapers/` or `~/Pictures/Wallpapers/`. They will be discovered automatically.
+
+## Bundled AetherOS wallpapers
+The `aether-*.jpg` wallpapers (aurora, violet mesh, night ridges, retrowave, nebula, ocean dusk,
+frosted glass, emerald dunes) are original 3840×2160 images made for AetherOS, released under the
+project's license. They are generated with ImageMagick and can be re-made or tweaked with:
+
+```bash
+tools/gen-wallpapers.sh theme/wallpapers
+```
+
+Low-resolution images (narrower than 1920 px) were removed: they look blurry on a 1080p or larger screen.

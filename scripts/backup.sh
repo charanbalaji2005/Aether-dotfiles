@@ -36,7 +36,7 @@ for target in "${TARGETS[@]}"; do
         if [[ "$real" == "$REPO_DIR"/* ]]; then
             # Follow repo-owned symlinks so the backup contains the real content
             # rather than dangling links if the repo moves.
-            cp -rL "$target" "$dest"
+            cp -RL "$target" "$dest"
             echo "Backed up $target (repo-managed content)"
         else
             # Preserve external symlinks without following them into external trees

@@ -23,7 +23,7 @@ aether_manifest() {
 
 # Link groups: the unit a partial install deploys. Every component of the
 # installer (functions/components.sh) maps onto one or more of these.
-AETHER_LINK_GROUPS="bin systemd hypr shell-aether island kitty tmux zsh bash waybar rofi swaync wlogout wallust fastfetch gtk wallpapers"
+AETHER_LINK_GROUPS="bin systemd hypr shell-aether island kitty ghostty tmux zsh bash waybar rofi swaync wlogout wallust fastfetch gtk wallpapers"
 
 # aether_group_targets_rel GROUP: the paths (relative to $HOME) a group owns.
 # Helpers and systemd units are enumerated from the repository so a new one
@@ -35,6 +35,7 @@ aether_group_targets_rel() {
         shell-aether) echo ".config/quickshell/aether-shell" ;;
         island) echo ".config/quickshell/island" ;;
         kitty|tmux|waybar|rofi|swaync|wlogout|wallust|fastfetch) echo ".config/$1" ;;
+        ghostty) echo ".config/ghostty/config.ghostty" ;;
         zsh) echo ".zshrc" ;;
         bash) echo ".bashrc.d/aether.bash" ;;
         gtk) printf '%s\n' .config/gtk-3.0/settings.ini .config/gtk-3.0/gtk.css .config/gtk-4.0/settings.ini .config/gtk-4.0/gtk.css ;;

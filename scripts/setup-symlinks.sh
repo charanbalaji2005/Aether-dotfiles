@@ -107,6 +107,7 @@ want hypr && link "$REPO_DIR/config/hypr" "$HOME/.config/hypr"
 want shell-aether && link "$REPO_DIR/config/quickshell/aether-shell" "$HOME/.config/quickshell/aether-shell"
 want island && link "$REPO_DIR/config/quickshell/island" "$HOME/.config/quickshell/island"
 want kitty && link "$REPO_DIR/config/kitty" "$HOME/.config/kitty"
+want ghostty && link "$REPO_DIR/config/ghostty/config.ghostty" "$HOME/.config/ghostty/config.ghostty"
 # Shells for aether-terminal (zsh is the default; Super+Alt+Return picks one).
 want tmux && link "$REPO_DIR/config/tmux" "$HOME/.config/tmux"
 # Fedora's ~/.bashrc sources every file in ~/.bashrc.d (link creates it).
@@ -158,6 +159,7 @@ fi
 # Record the groups so updates and `aether repair` re-link exactly these.
 if [ "$DRY_RUN" -eq 0 ]; then
     mkdir -p "$(dirname "$GROUPS_FILE")"
+    # shellcheck disable=SC2086  # SELECTED is a word list
     { [ -s "$GROUPS_FILE" ] && [ -n "$ONLY" ] && cat "$GROUPS_FILE"; printf '%s\n' $SELECTED; } | awk 'NF && !seen[$0]++' > "$GROUPS_FILE.tmp"
     mv "$GROUPS_FILE.tmp" "$GROUPS_FILE"
 fi

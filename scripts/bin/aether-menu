@@ -242,12 +242,12 @@ menu_wifi() {
 }
 
 # ── Bluetooth (BlueZ) ───────────────────────────────────────────────────
-bt_powered() { bluetoothctl show 2>/dev/null | grep -q "Powered: yes"; }
+bt_powered() { grep -q "Powered: yes" < <(bluetoothctl show 2>/dev/null); }
 
 menu_bluetooth() {
     close_if_open
     need bluetoothctl bluez
-    if ! bluetoothctl show >/dev/null 2>&1 || ! bluetoothctl list | grep -q .; then
+    if ! bluetoothctl show >/dev/null 2>&1 || ! grep -q . < <(bluetoothctl list); then
         notify "Bluetooth" "No Bluetooth adapter found" bluetooth-disabled -e; return 0
     fi
     local sel rows mac name

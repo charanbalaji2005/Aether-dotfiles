@@ -59,7 +59,7 @@ themes	nwg-look
 themes	qt5ct
 themes	qt6ct
 themes	kvantum
-wallpapers	swww
+wallpapers	awww|swww
 fonts	jetbrains-mono-fonts-all
 fonts	google-noto-sans-fonts
 fonts	google-noto-color-emoji-fonts
@@ -85,3 +85,60 @@ apps	thunar-volman
 apps	tumbler
 apps	file-roller
 apps	gvfs
+# More terminal emulators (kitty stays the default; aether-terminal picks
+# whichever is installed). Ghostty and WezTerm are in Fedora 43+.
+terminals	foot
+terminals	alacritty
+terminals	?wezterm
+terminals	?ghostty
+terminals	?ptyxis|gnome-terminal
+# Command-line modules
+cli-tools	btop
+cli-tools	htop
+cli-tools	ripgrep
+cli-tools	fd-find
+cli-tools	fzf
+cli-tools	zoxide
+cli-tools	neovim
+cli-tools	git
+cli-tools	curl
+cli-tools	wget2-wget|wget
+cli-tools	unzip
+cli-tools	zip
+cli-tools	tree
+cli-tools	jq
+cli-tools	usbutils
+cli-tools	?7zip|p7zip
+cli-tools	?lazygit
+cli-tools	?git-delta
+cli-tools	?yazi
+cli-tools	?duf
+cli-tools	?tealdeer|tldr
+# Desktop applications
+desktop-apps	firefox
+desktop-apps	mpv
+desktop-apps	imv|loupe
+desktop-apps	papers|evince
+desktop-apps	gnome-calculator
+desktop-apps	gnome-text-editor
+desktop-apps	nautilus|Thunar
+desktop-apps	?gnome-disk-utility
+desktop-apps	?gnome-system-monitor
+desktop-apps	?file-roller
+# Laptop support (hardware-specific helpers are added by functions/detect.sh
+# only when the hardware exists: fingerprint, sensors, thermald, touchpad…)
+laptop	upower
+laptop	brightnessctl
+laptop	power-profiles-daemon|tuned-ppd
+laptop	NetworkManager-wifi
+laptop	?acpi
+laptop	?powertop
+laptop	?iio-sensor-proxy
+# Zephyr Terminal (formerly Meridian Shell): built from source by install-scripts/zephyr.sh
+zephyr	git
+zephyr	cmake
+zephyr	ninja-build
+zephyr	gcc-c++
+zephyr	qt6-qtbase-devel
+zephyr	qt6-qtsvg-devel
+zephyr	?desktop-file-utils

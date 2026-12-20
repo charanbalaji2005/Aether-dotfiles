@@ -21,7 +21,7 @@ cmp -s "$T/a.tgz" "$REPO_DIR/dist/$name.tar.gz" || fail "tarball is not reproduc
 echo "PASS: tarball $name.tar.gz is reproducible"
 top="$(tar -tzf "$T/a.tgz" | cut -d/ -f1 | sort -u)"
 [ "$top" = "$name" ] || fail "tarball top directory is '$top', expected $name"
-tar -tzf "$T/a.tgz" | grep -q 'packaging/arch/PKGBUILD' && fail "PKGBUILD must not be inside the tarball (it carries its checksum)"
+grep -q 'packaging/arch/PKGBUILD' < <(tar -tzf "$T/a.tgz") && fail "PKGBUILD must not be inside the tarball (it carries its checksum)"
 echo "PASS: one top directory ($name), PKGBUILD excluded"
 
 spec="$REPO_DIR/packaging/rpm/aetheros-dotfiles.spec"
@@ -50,6 +50,6 @@ bash "$REPO_DIR/tools/update-pkgbuild.sh" "$REPO_DIR/dist/$name.tar.gz" "$T/PKGB
     [ -x "$pkgdir/usr/share/aetheros-dotfiles/scripts/setup-symlinks.sh" ] || { echo "FAIL: entry point not executable"; exit 1; }
     [ ! -e "$pkgdir/usr/share/aetheros-dotfiles/tests" ] || { echo "FAIL: tests shipped"; exit 1; }
     [ -f "$pkgdir/usr/share/licenses/aetheros-dotfiles/LICENSE" ] || { echo "FAIL: license missing"; exit 1; }
-    HOME="$T/home" "$pkgdir/usr/share/aetheros-dotfiles/scripts/bin/aether" --version | grep -q "aether $ver" || { echo "FAIL: packaged aether doesn't run"; exit 1; }
+    grep -q "aether $ver" < <(HOME="$T/home" "$pkgdir/usr/share/aetheros-dotfiles/scripts/bin/aether" --version) || { echo "FAIL: packaged aether doesn't run"; exit 1; }
 ) || exit 1
 echo "PASS: PKGBUILD checksum matches; package() builds the expected tree; packaged aether runs"

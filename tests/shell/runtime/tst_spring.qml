@@ -44,8 +44,14 @@ Window {
                     s.target = 0;
                     A.ok(Math.abs(s.value - xBefore) < 1e-9, "interruption does not jump the value");
                     A.ok(s.velocity === vBefore, "interruption preserves velocity");
+                    // One integrator sub-step (1/240 s) right away: the
+                    // carried velocity must still move it forward. The
+                    // overshoot lasts only a few ms to ~30 ms depending on
+                    // how far it got, so sampling a later frame depended on
+                    // frame pacing (it passed only when Xvfb was slow).
+                    s._step(1 / 240);
+                    A.ok(s.value > xBefore, "momentum carries past the interruption point first (" + xBefore.toFixed(2) + " -> " + s.value.toFixed(2) + ")");
                 }
-                if (ticks === 5) A.ok(s.value > xBefore, "momentum carries past the interruption point first");
                 if (!s.running && !b.running && ticks > 5) {
                     A.near(s.value, 0, 1e-6, "smooth spring settles exactly on target");
                     A.ok(s.velocity === 0, "settled velocity is zero");

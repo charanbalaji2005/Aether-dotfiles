@@ -20,7 +20,7 @@ jobs:
     uses: ./.github/workflows/tests.yml
 
   release-checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Tag matches the version everywhere
@@ -33,7 +33,7 @@ jobs:
 
   build:
     needs: [lint, test, release-checks]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     container: fedora:latest
     steps:
       - run: dnf -y install git python3 rpm-build rpmlint tar gzip
@@ -57,7 +57,7 @@ jobs:
 
   publish:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
