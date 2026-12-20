@@ -80,7 +80,9 @@ def _wifi_state() -> dict:
     on = out.strip() == "enabled"
     ssid = ""
     if on:
-        _, act = sh("nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi")
+        # --rescan no: use NetworkManager's last scan. Without it nmcli rescans
+        # whenever its list is ~30 s old, which blocks for about a second.
+        _, act = sh("nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi", "list", "--rescan", "no")
         ssid = next((l.split(":", 1)[1] for l in act.splitlines() if l.startswith("yes:")), "")
     return {"on": on, "label": ssid or ("Not connected" if on else "Off")}
 

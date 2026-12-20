@@ -68,7 +68,7 @@ class Keys(Gtk.Window):
         super().__init__(title="Keyboard shortcuts")
         self.set_wmclass("aether-keys", "AetherOS Keys")
         self.set_default_size(1180, 760)
-        pal = cc.resolve_palette(cc.read_state())[0]
+        pal = cc.current_palette()
         prov = Gtk.CssProvider()
         prov.load_from_data((CSS % pal).encode())
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)

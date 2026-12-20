@@ -78,7 +78,9 @@ ShellRoot {
     readonly property var player: {
         if (root.playingPlayer) return root.playingPlayer;
         const l = root.players;
-        if (root.sticky && l.indexOf(root.sticky) >= 0 && root.sticky.trackTitle) return root.sticky;
+        // A stopped player (video closed or left) is no longer media to show.
+        if (root.sticky && l.indexOf(root.sticky) >= 0 && root.sticky.trackTitle
+            && root.sticky.playbackState !== MprisPlaybackState.Stopped) return root.sticky;
         for (let i = 0; i < l.length; i++)
             if (l[i].trackTitle && l[i].playbackState === MprisPlaybackState.Paused) return l[i];
         return null;
@@ -180,7 +182,8 @@ ShellRoot {
             peekTimer.restart();
         }
     }
-    onHasMediaChanged: if (!hasMedia) { peeking = false; showPlayer = false; }
+    // Media gone (player closed, video left): close everything right away.
+    onHasMediaChanged: if (!hasMedia) { peeking = false; showPlayer = false; expanded = false; }
     // Read the position on opening too, so a paused track shows where it stopped.
     onOpenChanged: if (open) readPosition()
     onShowPlayerChanged: if (showPlayer) readPosition()
@@ -195,9 +198,9 @@ ShellRoot {
         pausedStale = false;
     }
 
-    // A paused track keeps the island for pausedLinger ms, then it closes
-    // (a paused browser tab would otherwise hold it open for ever).
-    readonly property int pausedLinger: 30000
+    // A paused track keeps the island for pausedLinger ms, then it closes:
+    // leaving a video in the browser usually leaves it paused, not gone.
+    readonly property int pausedLinger: 3000
     property bool pausedStale: false
     Timer {
         interval: root.pausedLinger
@@ -299,9 +302,14 @@ ShellRoot {
         "ascii_max_range = 100", "bar_delimiter = 59", "frame_delimiter = 10",
         "[smoothing]", "noise_reduction = 55"
     ].join("\n") + "\n"
+    // Fedora's cava is built without PipeWire input: probe it once and fall
+    // back to the PulseAudio input (PipeWire's pulse server) when it says so.
     Process {
         running: true
-        command: ["sh", "-c", "command -v cava >/dev/null && printf '%s' \"$1\" > \"$2\"", "sh", root.cavaText, root.cavaConf]
+        command: ["sh", "-c", "command -v cava >/dev/null || exit 1; printf '%s' \"$1\" > \"$2\"; "
+            + "if timeout 1 cava -p \"$2\" 2>&1 >/dev/null | grep -q \"without 'pipewire'\"; then "
+            + "sed -i 's/^method = pipewire$/method = pulse/' \"$2\"; fi; exit 0",
+            "sh", root.cavaText, root.cavaConf]
         onExited: function(code) { root.cavaOk = code === 0; }
     }
     Process {
@@ -318,6 +326,7 @@ ShellRoot {
             }
         }
         onRunningChanged: if (!running) root.levels = [0, 0, 0, 0, 0, 0]
+        onExited: function(code) { if (code !== 0 && root.playing) root.cavaOk = false; }
     }
     // Without cava: a gentle synthetic motion so "playing" still reads at a glance.
     Timer {
@@ -644,6 +653,15 @@ ShellRoot {
             readonly property bool fullscreen: root.fsMonitorId >= 0 && hyprMon !== null && hyprMon.id === root.fsMonitorId
             readonly property bool hidden: root.mode === "idle" || fullscreen
             mask: Region { item: win.hidden ? null : pill }
+
+            // Open (or peeking): a click anywhere outside the island closes it.
+            // Clicks on the island itself still reach its buttons and toggle.
+            HyprlandFocusGrab {
+                windows: [win]
+                active: root.open && !win.hidden && Hyprland.focusedMonitor !== null
+                        && win.hyprMon !== null && win.hyprMon.id === Hyprland.focusedMonitor.id
+                onCleared: { root.peeking = false; root.expanded = false; }
+            }
 
             readonly property bool compact: root.mode !== "media" && root.mode !== "clock"
             readonly property size target: {

@@ -124,7 +124,7 @@ def uptime() -> str:
 
 
 def load_css(glass: float) -> None:
-    pal = dict(cc.resolve_palette(cc.read_state())[0])
+    pal = dict(cc.current_palette())
     pal["glass"] = "%.2f" % glass
     prov = Gtk.CssProvider()
     prov.load_from_data((CSS % pal).encode())

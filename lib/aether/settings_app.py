@@ -204,7 +204,7 @@ class Settings(Gtk.Window):
         screen = self.get_screen()
         if screen.get_rgba_visual() and os.environ.get("WAYLAND_DISPLAY"):
             self.set_visual(screen.get_rgba_visual())   # let Hyprland's blur show through
-        self.pal = cc.template_values(cc.resolve_palette(state())[0], state())
+        self.pal = cc.template_values(cc.current_palette(state()), state())
         prov = Gtk.CssProvider()
         prov.load_from_data((CSS % self.pal).encode())
         # Above USER priority so ~/.config/gtk-3.0/gtk.css can't flatten this window's look.

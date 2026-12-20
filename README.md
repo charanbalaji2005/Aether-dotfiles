@@ -54,7 +54,8 @@ it does the rest. To install **everything with no questions at all**:
 sh <(curl -fsSL https://raw.githubusercontent.com/charanbalaji2005/Aether-dotfiles/release-final/auto-install.sh) --auto
 ```
 
-`--auto` installs every recommended component and all their packages, enables the Hyprland COPR,
+`--auto` installs every recommended component and all their packages (plus laptop support on a
+laptop, and Zephyr Terminal built from source), enables the Hyprland COPR,
 downloads the icon font, uses AetherOS's `~/.zshrc` (yours is moved aside, never deleted), makes zsh
 your login shell, turns Bluetooth on, and installs a login screen (SDDM) only if your machine has
 none. sudo asks for your password once.
@@ -67,6 +68,17 @@ cd ~/Aether-dotfiles
 ./install.sh --dry-run     # shows every link, move, package and command — changes nothing
 ./install.sh               # the installer
 ```
+
+Or with `make` (same installer underneath):
+
+| Command | What it does |
+|---|---|
+| `make all` | everything: every component, the complete package set, no questions |
+| `make install` | the recommended components, no questions (`--auto`) |
+| `make menu` | the interactive installer |
+| `make status` | which components are missing required packages |
+| `make repair` | install the missing required packages |
+| `make check` / `make dry-run` | preflight / preview — change nothing |
 
 When it finishes: **log out, choose "Hyprland" on the login screen, log in.** `SUPER + H` shows
 every keybinding.
@@ -102,6 +114,22 @@ Packages download ten at a time. The configuration itself takes under a minute.
 ---
 
 ## Screenshots
+
+### New in this release
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/desktop-aurora.jpg" alt="Aurora wallpaper with the top bar"><br><b>New 4K wallpapers</b> — eight original AetherOS wallpapers (here: <i>aurora</i>), plus 28 more 4K–8K pictures. Blurry low-resolution images were removed.</td>
+<td width="50%"><img src="docs/images/ghostty-prompt.jpg" alt="Ghostty with the new prompt"><br><b>Ghostty is the default terminal</b> — padded, translucent, coloured from your wallpaper, and a prompt that shows who you are and where you are (<code>charanbalaji in ~</code>).</td>
+</tr>
+<tr>
+<td><img src="docs/images/zephyr-terminal.jpg" alt="Zephyr Terminal"><br><b>Zephyr Terminal</b> (formerly Meridian Shell) — a Qt 6 terminal with tabs, splits, profiles, SSH and a sidebar; built from source by the installer.</td>
+<td><img src="docs/images/installer-status.jpg" alt="install.sh --status"><br><b>Hardware detection and package checks</b> — <code>./install.sh --status</code> shows the laptop it found (battery, backlight, touchpad, hybrid graphics…) and whether every component has its required packages.</td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/wallpapers-aether.jpg" alt="The eight original AetherOS wallpapers"><br><b>The original AetherOS wallpapers</b> — aurora, emerald dunes, frosted glass, nebula, night ridges, ocean dusk, retrowave and violet mesh, all 3840×2160 (re-make them with <code>tools/gen-wallpapers.sh</code>).</td>
+</tr>
+</table>
 
 ### The desktop
 
@@ -173,10 +201,10 @@ captures of it running.
 <tr>
 <td width="33%"><img src="docs/images/installer/welcome.png" alt="Welcome"><br><b>1. Welcome</b> — logo, version, copyright, and your machine: Fedora version, kernel, CPU, every GPU and the driver it uses, memory, display, desktop, Hyprland/Waybar/Quickshell versions, login manager, free disk, prerequisites.</td>
 <td width="33%"><img src="docs/images/installer/support.png" alt="Support"><br><b>2. Support</b> (first run only) — the repository link; open it in your browser, or star it with a signed-in GitHub CLI, only if you choose to.</td>
-<td width="33%"><img src="docs/images/installer/menu.png" alt="Main menu"><br><b>3. Main menu</b> — start an installation, update, restore your previous configuration, read the installation information. An interrupted install is detected and resumed.</td>
+<td width="33%"><img src="docs/images/installer/menu.png" alt="Main menu"><br><b>3. Main menu</b> — start an installation, update, <b>component status</b>, <b>install missing required packages</b>, <b>hardware detected on this machine</b>, restore your previous configuration, installation information. An interrupted install is detected and resumed.</td>
 </tr>
 <tr>
-<td><img src="docs/images/installer/presets.png" alt="Presets"><br><b>4. Choose components</b> — Recommended, Select all, Custom or Deselect all.</td>
+<td><img src="docs/images/installer/presets.png" alt="Presets"><br><b>4. Choose components</b> — Recommended (with laptop support on a laptop), <b>Everything</b>, Select all, Custom or Deselect all — then the package set: minimal, recommended or complete.</td>
 <td><img src="docs/images/installer/components.png" alt="Components"><br><b>5. Custom selection</b> — tick exactly what you want. Anything you leave out keeps your current configuration.</td>
 <td><img src="docs/images/installer/ready.png" alt="Summary"><br><b>6. Summary</b> — every question (packages, COPR, ~/.zshrc, font, Bluetooth, login screen) is asked before this, so the installation then runs on its own.</td>
 </tr>
@@ -189,12 +217,17 @@ captures of it running.
 
 ### What it does, step by step
 
+1. **Prerequisites** — if the installer itself needs something (whiptail, git, python3, curl),
+   it offers to install it first.
 1. **Preflight** — Fedora release and edition, DNF5/DNF4, sudo, disk and memory, GPUs and drivers,
    SELinux (reported, never changed), your login manager (kept), bars or notification daemons that
    would clash, and every path it would touch that already has something in it.
 2. **Dependencies** — the packages of the components you picked, each checked against your enabled
    repositories first. Missing ones come from COPR only after a yes. For a GPU whose driver is
    already working, optional helpers are added — **drivers are never installed or replaced**.
+   Every component's **required packages** are listed as installed, to install, or missing; a
+   component whose packages no repository has is shown before anything happens (keep it, leave it
+   out, or cancel). One broken package no longer stops the rest: dnf retries without it.
 3. **Backup** — everything at the paths it manages is archived to `~/.aetheros-backups/`.
 4. **Deploy** — each component's configs are linked from the repository. Anything in the way is
    **moved aside** to `<path>.bak.<time>` and listed for restore, never deleted. From an old
@@ -217,6 +250,8 @@ Without menus:
 ./install.sh --install --components hyprland,waybar,rofi,terminal
 ./install.sh --install --preset minimal
 ./install.sh --list-components
+./install.sh --status                                  # each component: required packages present or missing
+./install.sh --repair                                  # install the missing required packages
 ```
 
 Every option is explained in **[INSTALL.md](INSTALL.md)**.
@@ -238,8 +273,22 @@ Every option is explained in **[INSTALL.md](INSTALL.md)**.
   reference.
 - **Notifications** (SwayNC) — a notification centre, do-not-disturb, themed popups.
 - **Power menu, lock screen, idle** — Wlogout, 10 Hyprlock designs, Hypridle dim → lock → suspend.
-- **Wallpapers** — 36 bundled, a gallery with favourites and categories, animated transitions (swww),
-  random or next with one key.
+- **Wallpapers** — 36 bundled, all 4K or larger (8 original AetherOS designs), a gallery with
+  favourites and categories, animated transitions (awww/swww), random or next with one key.
+
+### Terminals and apps
+
+- **Ghostty** is the default terminal (`SUPER + Enter`); Kitty, Foot, Alacritty, WezTerm and Ptyxis
+  are installed too, and Settings → Terminal picks any of them.
+- **Zephyr Terminal 2.6.0** — your Meridian Shell terminal, built from its repository at a tested
+  commit into `~/.local` (`zephyr-terminal`, `zephyr`, `zephyr-shell`).
+- **Prompt** — user and current folder on the first line, git branch, the arrow turns red after a
+  failed command.
+- **Shells** — `SUPER + ALT + Enter` picks zsh, bash, tmux or zephyr.
+- **Command-line modules** — btop, htop, ripgrep, fd, fzf, zoxide, neovim, lazygit, yazi, git-delta,
+  zip/7zip and more.
+- **Desktop apps** — Firefox, mpv, an image viewer, a PDF viewer, calculator, text editor, file
+  manager and disks.
 
 ### Look
 
@@ -248,6 +297,14 @@ Every option is explained in **[INSTALL.md](INSTALL.md)**.
 - **16 one-step looks**, frosted-glass presets (`aether-glass`), dark/light switch.
 - The optional **aether interface**: an original Quickshell shell with its own animation and
   graphics engine — physics springs, five GLSL shaders with fallbacks, five motion profiles.
+
+### Every laptop
+
+- Detects the machine (vendor and model), battery, backlight, touchpad, touchscreen, fingerprint
+  reader, light/tilt sensors, Wi-Fi, Bluetooth and hybrid graphics.
+- Adds only the helpers that hardware needs: fprintd, iio-sensor-proxy, thermald on Intel laptops,
+  switcheroo-control on hybrid graphics, powertop, nvtop — never a driver.
+- Turns on power profiles (power-profiles-daemon or tuned-ppd) after asking.
 
 ### GPU-aware
 
@@ -282,15 +339,20 @@ profiles, rules or the assistant.
 | `dock` | macOS Dock — magnifying dock with running-app dots | gtk-layer-shell, python3-cairo |
 | `rofi` | Rofi Launchpad — apps, Wi-Fi, Bluetooth, clipboard, emoji menus | rofi, qalculate |
 | `terminal` | Kitty terminal, themed from your wallpaper, with tmux | kitty, tmux |
+| `terminals` | Ghostty (the default) and more terminals | ghostty, foot, alacritty, wezterm, ptyxis |
+| `zephyr` | Zephyr Terminal (Meridian Shell), built from source | cmake, ninja, gcc-c++, Qt 6 devel |
 | `shell` | Zsh and shell configuration | zsh, autosuggestions, syntax highlighting, eza, bat, fzf, zoxide |
 | `themes` | GTK themes and icons | adw-gtk3-theme, papirus-icon-theme, nwg-look, qt5ct, qt6ct, kvantum |
-| `wallpapers` | 36 wallpapers; yours are kept | swww |
+| `wallpapers` | 36 wallpapers, 4K or larger; yours are kept | awww (or swww) |
 | `fonts` | JetBrains Mono, Noto, JetBrainsMono Nerd Font | jetbrains-mono-fonts-all, noto fonts |
 | `notifications` | SwayNC centre and popups | SwayNotificationCenter |
 | `bluetooth` | BlueZ and Blueman | bluez, blueman |
 | `audio` | PipeWire, WirePlumber, volume and media keys | pipewire, wireplumber, pavucontrol, pamixer |
 | `login-manager` | SDDM theme (SDDM only; GDM is left alone) | — |
 | `apps` | power menu, colours, fastfetch, file manager | wlogout, fastfetch, Thunar |
+| `cli-tools` | command-line modules | btop, ripgrep, fd-find, neovim, lazygit, yazi, 7zip |
+| `desktop-apps` | everyday apps | firefox, mpv, imv/loupe, papers, gnome-calculator, gnome-text-editor |
+| `laptop` | battery, brightness, touchpad, sensors, fingerprint, power (recommended on laptops) | upower, brightnessctl, power-profiles-daemon |
 | `aether-shell` | the Quickshell desktop (`--interface aether`) | quickshell, Qt 6 |
 
 Exact lists: [packages/fedora/components.tsv](packages/fedora/components.tsv) (per component),
@@ -354,7 +416,7 @@ the exact commands to remove them; it never removes packages by itself.
 | Intel / AMD | Mesa; optional Vulkan and video-acceleration helpers |
 | NVIDIA with the proprietary driver | kept as is; NVIDIA environment, NVML telemetry, EGL/VA-API helpers |
 | NVIDIA on nouveau | nothing installed or replaced; a reviewable plan: `aether graphics install-nvidia --dry-run` |
-| Hybrid laptop | desktop on the integrated GPU; `aether gpu run APP` for the discrete one |
+| Hybrid laptop | desktop on the integrated GPU; `aether gpu run APP` for the discrete one; switcheroo-control added |
 
 Guides: [docs/HARDWARE.md](docs/HARDWARE.md) · [docs/NVIDIA_GUIDE.md](docs/NVIDIA_GUIDE.md) ·
 [docs/DRIVER_GUIDE.md](docs/DRIVER_GUIDE.md) · [docs/GPU_OPTIMIZATION.md](docs/GPU_OPTIMIZATION.md)
@@ -368,6 +430,7 @@ Guides: [docs/HARDWARE.md](docs/HARDWARE.md) · [docs/NVIDIA_GUIDE.md](docs/NVID
 | Bar, dock or island missing | `SUPER + CTRL + R` (or `aether-classic-start --reload`) |
 | Something looks broken | `aether-interface doctor`, then `aether repair` |
 | Icons show as boxes | `scripts/install-fonts.sh` (JetBrainsMono Nerd Font) |
+| A component says it needs a package | `./install.sh --status` shows which; `./install.sh --repair` (or `make repair`) installs them |
 | Hyprland won't start | from a TTY (`Ctrl+Alt+F3`): `Hyprland -c ~/.config/hypr/recovery.conf` |
 | I want my old setup back | `./restore.sh` |
 | What did the installer do? | the report in `~/.local/state/aether/reports/` and the log in `~/.local/state/aether/logs/` |
@@ -385,8 +448,10 @@ update.sh restore.sh  shortcuts for updating and restoring
 functions/            installer UI (dialogs, live progress), hardware detection, components, validation
 install-scripts/      one script per component + dependencies, deployment, services
 assets/               logo, SDDM login theme
-config/               hypr, waybar, rofi, quickshell, kitty, zsh, swaync, wlogout, wallust, fastfetch, tmux
-theme/                GTK settings, wallpapers
+config/               hypr, waybar, rofi, quickshell, kitty, ghostty, zsh, swaync, wlogout, wallust, fastfetch, tmux
+theme/                GTK settings, wallpapers (36, 4K+)
+tools/                generators and maintenance scripts (gen-wallpapers.sh for the AetherOS wallpapers)
+Makefile              make all / install / menu / status / repair / check / dry-run
 scripts/              setup-symlinks, backup, restore, doctor, fonts; bin/ — the aether-* commands
 lib/aether/           the Python backend behind the `aether` command (hardware, GPU, settings, themes…)
 system/systemd/       user services

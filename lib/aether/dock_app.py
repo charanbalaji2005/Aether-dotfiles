@@ -200,7 +200,7 @@ class Dock(Gtk.Window):
             self.magnify = 1.5
         mode = st.get("autohide", "auto")
         self.mode = mode if mode in ("auto", "smart", "off") else "auto"
-        pal = dict(cc.resolve_palette(cc.read_state())[0])
+        pal = dict(cc.current_palette())
         self.bg_rgb = self.rgb(pal.get("background", "#101010"))
         self.accent = self.rgb(pal.get("accent", "#8ab4f8"))
         self.bg_h = self.size + PAD_V + PAD_BOTTOM

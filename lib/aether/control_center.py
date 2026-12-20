@@ -184,7 +184,7 @@ class HFill(Gtk.DrawingArea):
 
 
 def load_css(glass: float = 0.72) -> None:
-    pal = dict(cc.resolve_palette(cc.read_state())[0])
+    pal = dict(cc.current_palette())
     pal["glass"] = "%.2f" % glass
     prov = Gtk.CssProvider()
     prov.load_from_data((CSS % pal).encode())
@@ -193,7 +193,7 @@ def load_css(glass: float = 0.72) -> None:
 
 def accent_rgba() -> Gdk.RGBA:
     r = Gdk.RGBA()
-    r.parse(dict(cc.resolve_palette(cc.read_state())[0]).get("accent", "#7f9cf5"))
+    r.parse(dict(cc.current_palette()).get("accent", "#7f9cf5"))
     return r
 
 
@@ -416,10 +416,21 @@ class Panel(Gtk.Box):
 
     # ── state ─────────────────────────────────────────────────────────
     def refresh(self) -> bool:
+        def one(c: ctl.Control) -> dict:
+            try:
+                return c.state() if c.available() else {"disabled": True, "label": "Not installed"}
+            except Exception:  # one broken control must not blank the others
+                return {"disabled": True, "label": "Unavailable"}
+
         def work() -> None:
-            states = {cid: (p["control"].state() if p["control"].available() else {"disabled": True, "label": "Not installed"})
-                      for cid, p in list(self.widgets.items()) if p["control"].kind not in ("cluster", "button")}
-            GLib.idle_add(self.apply_states, states)
+            # Every control's state at once: the panel waits for the slowest
+            # one, not for the sum of them all.
+            from concurrent.futures import ThreadPoolExecutor
+            items = [(cid, p["control"]) for cid, p in list(self.widgets.items())
+                     if p["control"].kind not in ("cluster", "button")]
+            with ThreadPoolExecutor(max_workers=max(1, len(items))) as pool:
+                results = list(pool.map(lambda it: one(it[1]), items))
+            GLib.idle_add(self.apply_states, {cid: st for (cid, _), st in zip(items, results)})
         threading.Thread(target=work, daemon=True).start()
         now = datetime.datetime.now()
         self.clock.set_text(now.strftime("%H:%M"))
@@ -470,11 +481,18 @@ class Panel(Gtk.Box):
         p["orb"].show()
 
     def run(self, c: ctl.Control, *args) -> None:
+        # Answer the click at once: flip a toggle's look now, the real state
+        # arrives with the refresh after the action.
+        p = self.widgets.get(c.cid) or {}
+        if c.kind == "toggle" and "pill" in p:
+            ctx = p["pill"].get_style_context()
+            (ctx.remove_class if ctx.has_class("on") else ctx.add_class)("on")
+
         def work() -> None:
             rc, out = c.act(*args)
             text = "" if rc == 0 else "%s: %s" % (c.name, (out.splitlines() or ["failed"])[-1][:80])
             GLib.idle_add(lambda: (self.msg.set_text(text), self.msg.set_visible(bool(text)), False)[-1])
-            GLib.timeout_add(350, self.refresh)
+            GLib.timeout_add(150, self.refresh)
         threading.Thread(target=work, daemon=True).start()
 
 

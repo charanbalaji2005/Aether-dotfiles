@@ -378,6 +378,31 @@ def from_image(image: str, mode: str) -> dict:
     return palette_from_histogram(r.stdout, mode)
 
 
+def current_palette(st: dict | None = None) -> dict:
+    """The palette in use, for the panels and apps that only display it.
+
+    `aether-colors` saves the palette it applied to colors/palette.json. That
+    copy is used while it is newer than the colour settings and the wallpaper;
+    otherwise (or if it is unreadable) the palette is worked out again, which
+    runs ImageMagick on the wallpaper and takes about half a second.
+    """
+    st = read_state() if st is None else st
+    cached = classic_dir() / "colors" / "palette.json"
+    try:
+        t = cached.stat().st_mtime
+        newer = [state_path()]
+        image = st.get("palette_image") or st.get("wallpaper", "")
+        if image:
+            newer.append(Path(image))
+        if all(not p.exists() or p.stat().st_mtime <= t for p in newer):
+            pal = json.loads(cached.read_text(encoding="utf-8"))
+            if isinstance(pal, dict) and pal.get("mode", st.get("mode", "dark")) == st.get("mode", "dark") and "accent" in pal:
+                return pal
+    except (OSError, ValueError):
+        pass
+    return resolve_palette(st)[0]
+
+
 def resolve_palette(st: dict) -> tuple[dict, str, list[str]]:
     """Return (palette, source actually used, notes about fallbacks)."""
     mode = st.get("mode", "dark") if st.get("mode") in MODES else "dark"
